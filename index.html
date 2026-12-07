@@ -8,7 +8,22 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <div id="app">
+  <main class="login-screen" id="login-screen" hidden>
+    <form class="card login-card" id="login-form">
+      <div class="brand-logo">
+        <div class="logo-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div><strong>透镜 <em>GEO</em></strong><small>生成式引擎优化平台</small></div>
+      </div>
+      <h1>登录工作台</h1>
+      <label class="form-label" for="login-username">账号</label>
+      <input class="input" id="login-username" name="username" autocomplete="username" maxlength="80" required>
+      <label class="form-label" for="login-password">密码</label>
+      <input class="input" id="login-password" type="password" name="password" autocomplete="current-password" required>
+      <p class="form-help" id="login-message" role="status" aria-live="polite"></p>
+      <button type="submit" class="button primary">登录</button>
+    </form>
+  </main>
+  <div id="app" hidden>
     <aside class="sidebar" id="sidebar" aria-label="主导航">
       <div class="brand-logo">
         <div class="logo-mark" aria-hidden="true"><span></span><span></span><span></span></div>

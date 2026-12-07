@@ -7,9 +7,13 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import java.time.Instant;
+
 @Entity
 @Table(name = "article")
 public class Article {
+
+    public static final String APPROVED = "已通过";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -25,6 +29,14 @@ public class Article {
 
     @Column(length = 8000)
     public String content;
+    public String contentFormat;
+    public String createdBy;
+    public Instant submittedAt;
+    public Instant reviewedAt;
+    public String reviewedBy;
+
+    @Column(length = 500)
+    public String reviewNote;
 
     public Article() {
     }

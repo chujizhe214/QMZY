@@ -20,7 +20,35 @@ function brandAssets(){
   return `<div class="asset-grid">${assets.map(a=>`<article class="card asset-card"><span class="asset-icon">${icon(a[0])}</span><h3>${a[1]}</h3><p>${a[2]}</p><div class="asset-meta"><span>${a[3]}</span><span>${a[4]}</span></div><button class="button small soft mt-16" data-action="asset-detail" data-name="${a[1]}">管理资料${icon('chevron')}</button></article>`).join('')}</div>`;
 }
 function renderWriting(){
+  if (API.online) return workspaceWritingEditor();
   const actions=`<button class="button" data-action="new-writing">${icon('plus')}空白稿件</button><button class="button primary" data-action="new-writing">${icon('sparkles')}写稿 Agent</button>`;
   let content=state.writingTab==='内容规划'?contentPlan():state.writingTab==='品牌资料库'?brandAssets():writingEditor();
   return `${pageHeading('循证写作','以真实引用源与品牌资料为事实底座，生成 AI 愿意引用、事实可核验的内容。',actions)}${tabs(['稿件工作台','内容规划','品牌资料库'],state.writingTab,'writing-tab')}${content}`;
+}
+
+function workspaceWritingEditor() {
+  const doc = documents[state.selectedDoc];
+  const newButton = canEdit() ? `<button class="button primary" data-action="new-writing">${icon('plus')}新建稿件</button>` : '';
+  const heading = pageHeading('循证写作', '编辑保存并提交稿件，品牌运营审核通过后可创建发布工单。', newButton);
+  if (!doc) return `${heading}<div class="card empty-state"><p>当前品牌暂无稿件。</p></div>`;
+  const editable = canEdit() && ['草稿', '已退回'].includes(doc.status);
+  const controls = editable
+    ? '<button class="button small" data-action="save-draft">保存草稿</button><button class="button small primary" data-action="submit-review">提交审核</button>'
+    : canOperate() && doc.status === '待审核'
+      ? '<button class="button small primary" data-action="review-article">审核稿件</button>'
+      : canOperate() && doc.status === '已通过' ? '<button class="button small primary" data-route="distribution">前往发稿</button>' : '';
+  const list = documents.map((item, index) => `<button type="button" class="document-item ${index === state.selectedDoc ? 'active' : ''}" data-action="select-doc" data-index="${index}" ${index === state.selectedDoc ? 'aria-current="true"' : ''}><strong>${esc(item.title)}</strong><small>${esc(item.status)} · ${esc(item.time)}</small></button>`).join('');
+  const trail = [
+    doc.createdBy && `创建人 ${doc.createdBy}`,
+    doc.submittedAt && `送审 ${displayTime(doc.submittedAt)}`,
+    doc.reviewedAt && `审核 ${displayTime(doc.reviewedAt)} · ${doc.reviewedBy}`
+  ].filter(Boolean).join(' · ');
+  return `${heading}<div class="card writer-layout"><aside class="document-list"><div class="document-list-title">稿件</div>${list}</aside>
+    <section class="workspace-editor" aria-label="稿件工作台">
+      <div class="editor-toolbar"><span class="status-pill ${doc.status === '已通过' ? 'success' : 'neutral'}">${esc(doc.status)}</span><span class="editor-save">${esc(doc.time)}</span>${controls}</div>
+      <label class="form-label" for="editor-title">稿件标题</label><input class="input" id="editor-title" value="${esc(doc.title)}" maxlength="150" ${editable ? 'required' : 'readonly'}>
+      <label class="form-label mt-16" for="editor-content">稿件正文</label><textarea class="textarea" id="editor-content" maxlength="8000" ${editable ? '' : 'readonly'}>${esc(doc.body)}</textarea>
+      ${trail ? `<p class="form-help workflow-meta">${esc(trail)}</p>` : ''}
+      ${doc.reviewNote ? `<div class="evidence-card mt-16"><strong>审核意见</strong><p>${esc(doc.reviewNote)}</p></div>` : ''}
+    </section></div>`;
 }

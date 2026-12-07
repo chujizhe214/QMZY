@@ -1,201 +1,238 @@
-/* 后端适配层：连上 Spring Boot 时用真实接口数据，未连接时自动退回内置演示数据。 */
-const API = { online: false, brandId: 1, orders: null, lastOverview: null };
+const API = {
+  localDemo: location.protocol === 'file:', online: false, user: null, csrf: null,
+  orders: [], questions: [], workspaceRequest: 0, pending: false
+};
 
 async function apiCall(path, options = {}) {
-  const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...options });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  const method = options.method || 'GET';
+  const headers = new Headers(options.headers);
+  if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  if (!['GET', 'HEAD'].includes(method) && API.csrf) headers.set(API.csrf.headerName, API.csrf.token);
+  const res = await fetch(path, { ...options, headers });
+  if (res.status === 204) return null;
+  if (res.ok) return res.json();
+  const errorBody = await res.json().catch(() => null);
+  const fallback = {400: '请检查输入后重试', 401: '请重新登录', 403: '当前账号无此操作权限', 404: '找不到该记录', 409: '记录状态已更新，请刷新后重试'};
+  const error = new Error(errorBody?.detail || fallback[res.status] || '服务暂时不可用，请重试');
+  error.status = res.status;
+  if (res.status === 401 && API.user) apiShowLogin(error.message);
+  throw error;
 }
 
-function apiBrandId() {
-  return (state.brand && state.brand.id) ? state.brand.id : API.brandId;
+function apiBrandId() { return state.brand?.id; }
+function canOperate() { return API.localDemo || API.user?.role === 'OPERATOR'; }
+function canEdit() { return API.localDemo || API.user?.role === 'EDITOR'; }
+function routeAllowed(route) {
+  return canOperate() || ['overview', 'monitoring', 'writing', 'agent'].includes(route);
 }
 
-function apiBadge(text, ok) {
-  const el = document.querySelector('.freshness');
-  if (!el) return;
-  el.innerHTML = `<i style="background:${ok ? '#0f9f8f' : '#c4c8d2'}"></i> ${text}`;
+function apiBadge(text, online) {
+  const badge = document.querySelector('.freshness');
+  badge.innerHTML = `<i style="background:${online ? '#0f9f8f' : '#c4c8d2'}"></i> ${esc(text)}`;
 }
 
-/** 启动时拉取品牌、渠道、稿件与问题集，覆盖内置演示数组。 */
+function apiShowLogin(message = '') {
+  API.online = false;
+  API.user = null;
+  API.csrf = null;
+  API.workspaceRequest++;
+  API.orders = [];
+  API.questions = [];
+  state.chat = [];
+  state.selectedChannels.clear();
+  state.selectedDoc = 0;
+  brands.length = 0;
+  documents.length = 0;
+  channels.length = 0;
+  document.getElementById('view').replaceChildren();
+  document.getElementById('app').hidden = true;
+  document.getElementById('login-screen').hidden = false;
+  document.getElementById('login-message').textContent = message;
+  document.getElementById('login-password').value = '';
+  closeModal();
+}
+
 async function apiBootstrap() {
+  if (API.localDemo) {
+    document.getElementById('app').hidden = false;
+    render();
+    apiBadge('离线界面演示', false);
+    return;
+  }
   try {
-    const data = await apiCall('/api/bootstrap');
-    if (!data.brands || !data.brands.length) return;
-
-    brands.length = 0;
-    data.brands.forEach(b => brands.push(b));
-
-    channels.length = 0;
-    (data.channels || []).forEach(c => channels.push({
-      id: c.id,
-      name: c.name,
-      type: c.type,
-      citations: c.citations,
-      rate: c.publishRate,
-      price: c.price,
-      recommended: c.recommended,
-      auth: '已认证',
-      engines: String(c.engines || '').split(',').filter(Boolean)
-    }));
-
-    documents.length = 0;
-    (data.articles || []).forEach(a => documents.push({
-      id: a.id,
-      title: a.title,
-      time: a.updatedAt,
-      status: a.status,
-      body: a.content || '<p>暂无正文</p>'
-    }));
-
-    state.brand = brands[0];
-    state.selectedChannels.clear();
+    const user = await apiCall('/api/session');
+    const [data, csrf] = await Promise.all([apiCall('/api/bootstrap'), apiCall('/api/session/csrf')]);
+    if (!data.brands.length) {
+      apiShowLogin('这个账号尚未分配品牌工作台');
+      return;
+    }
+    API.user = user;
+    API.csrf = csrf;
+    brands.splice(0, brands.length, ...data.brands);
+    channels.splice(0, channels.length, ...data.channels.map(channel => ({
+      ...channel, rate: channel.publishRate,
+      engines: String(channel.engines || '').split(',').filter(Boolean), auth: '演示资源'
+    })));
     API.online = true;
-    API.brandId = brands[0].id;
-
-    render();
-    apiBadge('已连接后端 · PostgreSQL', true);
-  } catch (e) {
-    console.info('[GEO] 未连接后端，使用内置演示数据。启动后端后刷新即可切换。', e.message);
-    apiBadge('离线演示数据', false);
+    if (!routeAllowed(state.route)) state.route = 'overview';
+    if (location.hash !== `#${state.route}`) history.replaceState(null, '', `#${state.route}`);
+    await apiOpenBrand(brands[0]);
+    const profile = document.querySelector('.user-card');
+    profile.querySelector('.user-avatar').textContent = user.displayName.slice(0, 1);
+    profile.querySelector('strong').textContent = user.displayName;
+    profile.querySelector('small').textContent = user.username;
+    document.getElementById('login-screen').hidden = true;
+    document.getElementById('app').hidden = false;
+    apiBadge('已连接 · 项目演示环境', true);
+  } catch (error) {
+    apiShowLogin(error.status === 401 ? '' : '工作台连接失败，请检查后端与数据库后重试。');
   }
 }
 
-/** 总览页指标改为后端实时计算结果。 */
-async function apiPatchOverview() {
-  if (!API.online) return;
+async function apiLogin(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button');
+  const message = document.getElementById('login-message');
+  if (button.disabled) return;
+  button.disabled = true;
+  message.textContent = '正在登录…';
   try {
-    const data = await apiCall(`/api/overview?brandId=${apiBrandId()}`);
-    API.lastOverview = data;
-    (data.metrics || []).forEach(m => {
-      const card = document.querySelector(`[data-metric="${m.key}"]`);
-      if (!card) return;
-      const value = card.querySelector('.metric-value');
-      if (value) value.innerHTML = `${m.value}<small>${m.unit}</small>`;
-      const delta = card.querySelector('.metric-delta');
-      if (delta) {
-        const positive = m.delta >= 0;
-        delta.className = `metric-delta ${positive ? 'positive' : 'negative'}`;
-        delta.innerHTML = `${icon(positive ? 'up' : 'down', 11)}${positive ? '+' : ''}${m.delta}%<span>较上期</span>`;
-      }
+    API.csrf = await apiCall('/api/session/csrf');
+    await apiCall('/api/session/login', {
+      method: 'POST', body: new URLSearchParams(new FormData(form)),
+      headers: {'Content-Type': 'application/x-www-form-urlencoded'}
     });
-    (data.engines || []).forEach((engine, i) => {
-      const row = document.querySelectorAll('.engine-row')[i];
-      if (!row) return;
-      const score = row.querySelector('.engine-score');
-      if (score) score.textContent = engine.score;
-      const bar = row.querySelector('.engine-bar i');
-      if (bar) bar.style.width = `${engine.score}%`;
-    });
-  } catch (e) {
-    console.info('[GEO] 总览指标拉取失败', e.message);
+    form.reset();
+    await apiBootstrap();
+  } catch (error) {
+    message.textContent = error.status === 401 ? '账号或密码错误' : '登录失败，请稍后重试';
+  } finally {
+    button.disabled = false;
   }
 }
 
-/** 发布工单：读取数据库中的真实工单。 */
-async function apiLoadOrders() {
-  try {
-    const data = await apiCall('/api/orders');
-    API.orders = data.orders || [];
-    return data;
-  } catch (e) {
-    console.info('[GEO] 工单拉取失败', e.message);
-    return null;
-  }
+async function apiOpenBrand(brand) {
+  const request = ++API.workspaceRequest;
+  const query = `?brandId=${brand.id}`;
+  const [articles, questions, data] = await Promise.all([
+    apiCall(`/api/articles${query}`), apiCall(`/api/questions${query}`),
+    canOperate() ? apiCall(`/api/orders${query}`) : null
+  ]);
+  if (request !== API.workspaceRequest) return;
+  state.brand = brand;
+  state.chat = [];
+  state.selectedDoc = 0;
+  state.selectedChannels.clear();
+  API.questions = questions;
+  API.orders = data?.orders || [];
+  documents.splice(0, documents.length, ...articles.reverse().map(apiDocument));
+  closeModal();
+  render();
 }
 
-async function apiPublish(articleTitle, channelIds) {
-  try {
-    const data = await apiCall('/api/orders', {
-      method: 'POST',
-      body: JSON.stringify({ articleTitle, channelIds })
-    });
-    await apiLoadOrders();
-    render();
-    toast(`后端已落库 ${data.created} 个工单，合计 ¥${money(data.totalCost)}`);
-  } catch (e) {
-    toast('工单提交失败：后端未连接', 'error');
+function apiDocument(article) {
+  let body = article.content || '';
+  if (article.contentFormat !== 'text') {
+    const template = document.createElement('template');
+    template.innerHTML = body;
+    template.content.querySelectorAll('script, style').forEach(node => node.remove());
+    template.content.querySelectorAll('p, h2, h3, li, blockquote, br').forEach(node => node.after('\n'));
+    body = template.content.textContent.trim();
   }
+  return { ...article, body, time: displayTime(article.updatedAt) };
 }
 
-async function apiSaveQuestions(texts) {
-  try {
-    const data = await apiCall('/api/questions', {
-      method: 'PUT',
-      body: JSON.stringify({ brandId: apiBrandId(), texts })
-    });
-    toast(`监控问题已写入数据库，共 ${data.saved} 条`);
-    await apiPatchOverview();
-  } catch (e) {
-    toast('监控配置保存失败：后端未连接', 'error');
-  }
+function displayTime(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf()) ? value : date.toLocaleString('zh-CN', { hour12: false });
 }
 
-async function apiUpdateArticle(article) {
-  if (!article || !article.id) return;
-  try {
-    await apiCall('/api/articles', {
-      method: 'PUT',
-      body: JSON.stringify({ id: article.id, title: article.title, content: article.body, status: article.status })
-    });
-  } catch (e) {
-    console.info('[GEO] 稿件保存失败', e.message);
+async function apiAction(button, action) {
+  if (API.pending) return;
+  API.pending = true;
+  if (button) button.disabled = true;
+  try { await action(); }
+  catch (error) { toast(error.message, 'error'); }
+  finally {
+    API.pending = false;
+    if (button) button.disabled = false;
   }
 }
 
 async function apiCreateArticle(title) {
+  const article = await apiCall('/api/articles', { method: 'POST', body: JSON.stringify({ brandId: apiBrandId(), title }) });
+  documents.unshift(apiDocument(article));
+  state.selectedDoc = 0;
+  state.writingTab = '稿件工作台';
+  navigate('writing');
+  toast('草稿已创建');
+}
+
+function apiReplaceDocument(article) {
+  const index = documents.findIndex(doc => doc.id === article.id);
+  if (index >= 0) documents[index] = apiDocument(article);
+  return article;
+}
+
+async function apiSaveArticle(doc) {
+  const title = document.getElementById('editor-title').value.trim();
+  const content = document.getElementById('editor-content').value.trim();
+  return apiReplaceDocument(await apiCall('/api/articles', { method: 'PUT', body: JSON.stringify({ brandId: apiBrandId(), id: doc.id, title, content, updatedAt: doc.updatedAt }) }));
+}
+
+async function apiSubmitArticle(doc) {
+  if (!document.getElementById('editor-content').value.trim()) throw new Error('请填写稿件正文');
+  const saved = await apiSaveArticle(doc);
   try {
-    const created = await apiCall('/api/articles', {
-      method: 'POST',
-      body: JSON.stringify({ brandId: apiBrandId(), title })
-    });
-    documents.unshift({
-      id: created.id,
-      title: created.title,
-      time: created.updatedAt,
-      status: created.status,
-      body: created.content || '<p>稿件已由后端创建。</p>'
-    });
-    state.selectedDoc = 0;
-    state.writingTab = '稿件工作台';
+    const article = await apiCall(`/api/articles/${saved.id}/submit`, { method: 'POST', body: JSON.stringify({ brandId: apiBrandId(), updatedAt: saved.updatedAt }) });
+    apiReplaceDocument(article);
+    toast('稿件已提交审核');
+  } finally {
     render();
-    toast('稿件已在后端创建');
-    return true;
-  } catch (e) {
-    return false;
   }
 }
 
-/** Agent 对话走后端：配置了模型密钥时由大模型回答，否则由后端按数据库指标生成。 */
-async function apiAgentChat(message) {
-  try {
-    const data = await apiCall('/api/agent/chat', {
-      method: 'POST',
-      body: JSON.stringify({ brandId: apiBrandId(), message })
-    });
-    return data;
-  } catch (e) {
-    return null;
-  }
+async function apiReviewArticle(doc, approved, note) {
+  const article = await apiCall(`/api/articles/${doc.id}/review`, { method: 'POST', body: JSON.stringify({ brandId: apiBrandId(), approved, note, updatedAt: doc.updatedAt }) });
+  apiReplaceDocument(article);
+  closeModal();
+  render();
+  toast(approved ? '审核通过，可以创建发布工单' : '稿件已退回编辑');
+}
+
+async function apiSaveQuestions(texts) {
+  const brandId = apiBrandId();
+  const data = await apiCall('/api/questions', { method: 'PUT', body: JSON.stringify({ brandId, texts }) });
+  API.questions = await apiCall(`/api/questions?brandId=${brandId}`);
+  closeModal();
+  render();
+  toast(`已保存 ${data.saved} 条问题`);
+}
+
+async function apiPublish(articleId, channelIds, confirmed) {
+  const brandId = apiBrandId();
+  const data = await apiCall('/api/orders', { method: 'POST', body: JSON.stringify({ brandId, articleId, channelIds, confirmed }) });
+  API.orders.unshift(...data.orders.slice().reverse());
+  state.selectedChannels.clear();
+  state.distributionTab = '发布工单';
+  closeModal();
+  render();
+  toast(`已创建 ${data.created} 个工单，预计合计 ¥${money(data.totalCost)}`);
+}
+
+async function apiResolveOrder(order, registered, url, note, confirmed) {
+  const updated = await apiCall(`/api/orders/${order.id}/resolve`, { method: 'POST', body: JSON.stringify({ brandId: apiBrandId(), registered, url, note, confirmed }) });
+  API.orders = API.orders.map(item => item.id === updated.id ? updated : item);
+  closeModal();
+  render();
+  toast(registered ? '已登记发布链接' : '工单已作废');
 }
 
 function apiTextToHtml(text) {
-  return String(text || '')
-    .split(/\n+/)
-    .filter(line => line.trim())
-    .map(line => `<p>${esc(line)}</p>`)
-    .join('');
+  return String(text || '').split(/\n+/).filter(line => line.trim()).map(line => `<p>${esc(line)}</p>`).join('');
 }
 
-/* 在原有 render 之后附加后端数据补丁 */
-const __originalRender = render;
-render = function () {
-  __originalRender();
-  if (!API.online) return;
-  if (state.route === 'overview') apiPatchOverview();
-  if (state.route === 'distribution' && state.distributionTab === '发布工单' && !API.orders) {
-    apiLoadOrders().then(list => { if (list) render(); });
-  }
-};
-
+document.getElementById('login-form').addEventListener('submit', apiLogin);
 apiBootstrap();

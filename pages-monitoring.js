@@ -29,7 +29,20 @@ function snapshotContent(){
   return `<div class="snapshot-grid">${snaps.map((s,i)=>`<article class="snapshot-card"><div class="snapshot-preview"><div class="fake-question">Q：${s[0]}</div><div class="fake-answer"></div><span class="status-pill success" style="position:absolute;right:8px;bottom:8px">${icon('shield',10)}已存证</span></div><div class="snapshot-info"><strong>${s[1]}</strong><p>${s[2]} · 哈希 ${['8F2A','D913','72BC','E5A1','9C44','B710'][i]}</p><button class="button small" data-action="snapshot" data-index="${i}">${icon('play')}回放与快照</button></div></article>`).join('')}</div><article class="card mt-16"><div class="card-header"><div><h3 class="card-title">审计日志</h3><p class="card-subtitle">监测链路全程留痕，支持导出与项目验收</p></div><button class="card-link" data-action="export-report">导出日志${icon('download')}</button></div><div class="card-body"><div class="audit-log">10:12:08 &nbsp; NODE-SH-023 &nbsp; 完成豆包网页端问答采集<br>10:12:09 &nbsp; EVIDENCE-01 &nbsp; 原始回答及引用链接加密存证<br>10:12:10 &nbsp; PARSER-V4 &nbsp;&nbsp; 品牌实体归一与推荐位识别完成<br>10:12:10 &nbsp; SYSTEM &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 数据写入品牌工作台：${state.brand.name}</div></div></article>`;
 }
 function renderMonitoring(){
+  if (API.online) return workspaceMonitoring();
   const actions=`${dateSelect()}<div class="segmented">${['全部终端','网页端','APP 端'].map(x=>`<button class="${state.terminal===x?'active':''}" data-action="terminal" data-value="${x}">${x}</button>`).join('')}</div><button class="button primary" data-action="monitor-config">${icon('plus')}配置监控</button>`;
   const metrics=`<section class="grid grid-4">${metricCard('监控问题','120','个','+6','radar','purple',[90,95,98,105,108,111,114,120])}${metricCard('品牌提及率','64.8','%','+8.2%','eye','teal',[42,46,45,51,55,58,61,65])}${metricCard('首位推荐率','23.7','%','+3.1%','trophy','orange',[15,16,17,19,18,20,22,24])}${metricCard('有效引用源','186','个','+12','link','blue',[141,145,150,158,163,169,174,186])}</section>`;
   return `${pageHeading('中立监测','中立账号模拟真实用户提问，分引擎、分终端还原品牌真实表现。',actions)}${metrics}<div class="mt-20">${tabs(['排名监测','口碑监测','引用源分析','竞品监测','过程存证'],state.monitorTab,'monitor-tab')}</div>${monitoringContent()}`;
+}
+
+function workspaceMonitoring() {
+  const action = canOperate() ? `<button class="button primary" data-action="monitor-config">${icon('plus')}配置监控</button>` : '';
+  const rows = API.questions.map(question => `<tr data-search-row="${esc(question.text)}">
+    <td><strong class="table-title">${esc(question.text)}</strong><small class="table-sub">${esc(question.category)}</small></td>
+    <td>${question.pendingCollection ? '—' : question.avgRank}</td><td>${question.pendingCollection ? '—' : `${question.mentionRate}%`}</td>
+    <td>${question.pendingCollection ? '—' : `${question.top3Rate}%`}</td>
+    <td><span class="status-pill neutral">${question.pendingCollection ? '待采集' : '演示样本'}</span></td></tr>`).join('');
+  return `${pageHeading('中立监测', '按品牌维护监控问题，查看已保存的演示监测指标和采集状态。', action)}
+    <article class="card"><div class="card-body"><div class="toolbar"><div class="search-input"><input class="input" data-action="row-search" placeholder="搜索监控问题" aria-label="搜索监控问题"></div><div class="spacer"></div><span class="form-help">共 ${API.questions.length} 条问题</span></div>
+    ${rows ? `<div class="table-wrap"><table><thead><tr><th>问题</th><th>平均排名</th><th>提及率</th><th>TOP3 推荐率</th><th>结果状态</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty-state">当前品牌暂无监控问题。</div>'}</div></article>`;
 }

@@ -20,10 +20,22 @@ public class PublishOrder {
     @Column(unique = true)
     public String code;
 
+    public Long brandId;
+    public Long articleId;
+    public Long channelId;
     public String articleTitle;
     public String channelName;
     public String status;
     public int cost;
+    public String createdBy;
+    public String resolvedBy;
+    public LocalDateTime resolvedAt;
+
+    @Column(length = 2048)
+    public String publicationUrl;
+
+    @Column(length = 500)
+    public String resolutionNote;
     public LocalDateTime createdAt = LocalDateTime.now();
 
     public PublishOrder() {

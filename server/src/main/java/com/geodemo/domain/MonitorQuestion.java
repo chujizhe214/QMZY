@@ -21,6 +21,7 @@ public class MonitorQuestion {
     public double mentionRate;
     public double top3Rate;
     public int delta;
+    public Boolean pendingCollection;
     public String engines = "豆包,DeepSeek,元宝";
 
     public MonitorQuestion() {

@@ -1,13 +1,17 @@
 server:
   port: 8080
+  address: ${GEO_BIND_ADDRESS:127.0.0.1}
 
 spring:
+  mvc:
+    problemdetails:
+      enabled: true
   application:
     name: geodemo-server
   datasource:
-    url: jdbc:postgresql://127.0.0.1:5432/geodemo
-    username: postgres
-    password: postgres
+    url: ${GEO_DB_URL:jdbc:postgresql://127.0.0.1:5432/geodemo}
+    username: ${GEO_DB_USER:postgres}
+    password: ${GEO_DB_PASSWORD:postgres}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
@@ -23,10 +27,9 @@ spring:
           no-cache: true
 
 geodemo:
-  deepseek:
-    base-url: https://api.deepseek.com
-    model: deepseek-chat
-    api-key: ${DEEPSEEK_API_KEY:}
+  demo-accounts: ${GEO_DEMO_ACCOUNTS:false}
+  demo-editor-password: ${GEO_EDITOR_PASSWORD:GeoEditor2026!}
+  demo-operator-password: ${GEO_OPERATOR_PASSWORD:GeoOperator2026!}
 
 logging:
   level:

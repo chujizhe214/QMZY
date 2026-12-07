@@ -7,10 +7,18 @@ function showNotifications(){
   openModal('通知中心','3 条未读消息',body,'<button class="button" data-action="read-all">全部标为已读</button>');
 }
 function showSearch(){
-  const items=Object.entries(routeMeta).map(([r,m])=>`<button class="command-item" data-route="${r}" data-search-row="${m[1]}"><span class="metric-icon purple">${icon(navSections.flatMap(s=>s.items).find(i=>i[0]===r)?.[1]||'dashboard')}</span><span><strong>${m[1]}</strong><small>${m[0]}</small></span><small>跳转</small></button>`).join('');
+  const items=Object.entries(routeMeta).filter(([route]) => routeAllowed(route)).map(([r,m])=>`<button class="command-item" data-route="${r}" data-search-row="${m[1]}"><span class="metric-icon purple">${icon(navSections.flatMap(s=>s.items).find(i=>i[0]===r)?.[1]||'dashboard')}</span><span><strong>${m[1]}</strong><small>${m[0]}</small></span><small>跳转</small></button>`).join('');
   openModal('全局搜索','快速访问功能、报告或稿件',`<div class="command-search"><span>${icon('search')}</span><input id="global-search" placeholder="输入关键词…" data-action="global-search" autocomplete="off"></div><div class="command-results" id="command-results"><div class="command-label">功能导航</div>${items}<div class="command-label">最近内容</div><button class="command-item" data-action="go-latest-doc" data-search-row="敏感肌屏障修护 稿件"><span class="metric-icon teal">${icon('file')}</span><span><strong>敏感肌屏障修护需要多久？</strong><small>循证稿件 · 今天 10:24</small></span><small>打开</small></button></div>`);
 }
 function showMonitorConfig(){
+  if (API.online) {
+    if (!canOperate()) return;
+    const values = API.questions.map(question => question.text).join('\n');
+    openModal('配置监控问题', '保留的提问沿用原有监测结果，新问题显示为待采集。',
+      `<label class="form-label" for="monitor-questions">监控问题集（每行一条，最多 100 条）</label><textarea class="textarea" id="monitor-questions" rows="9">${esc(values)}</textarea>`,
+      '<button class="button" data-action="close-modal">取消</button><button class="button primary" data-action="save-monitor">保存问题</button>');
+    return;
+  }
   const body=`<div class="form-group"><label class="form-label">品牌与别名</label><input class="input" value="${state.brand.name}"><div class="form-help">实体归一已包含品牌简称与产品别名，可避免统计偏差</div></div><div class="form-group"><label class="form-label">监控问题集 <small>每行一个问题</small></label><textarea class="textarea" id="monitor-questions" rows="5">敏感肌修护精华怎么选？\n皮肤屏障受损用什么护肤品？\n换季泛红精华推荐</textarea></div><div class="form-row"><div class="form-group"><label class="form-label">场景分类</label><select class="select"><option>功效护肤</option><option>人群选购</option><option>成分科普</option></select></div><div class="form-group"><label class="form-label">更新频率</label><select class="select"><option>每日自动监测</option><option>每周监测</option></select></div></div><div class="form-group"><label class="form-label">监测引擎与终端</label><div class="check-grid">${['豆包','DeepSeek','腾讯元宝','通义千问','文心一言'].map(e=>`<label class="check-card"><input class="checkbox" type="checkbox" checked>${e}</label>`).join('')}</div><div class="form-help">默认同时覆盖网页端与 APP 端，使用中立节点独立采集</div></div>`;
   openModal('配置监控问题','首次配置后约 10 分钟生成首份诊断数据',body,'<button class="button" data-action="close-modal">取消</button><button class="button primary" data-action="save-monitor">保存并启动监测</button>');
 }
@@ -20,10 +28,32 @@ function showSnapshot(index=0){
   openModal('原始问答与过程存证','数据可回放、可审计，快照仅所属账号可访问',body,`<button class="button" data-action="export-report">${icon('download')}导出快照</button><button class="button primary" data-action="close-modal">完成</button>`,true);
 }
 function showNewWriting(){
+  if (API.online) {
+    if (!canEdit()) return;
+    openModal('新建稿件', '',
+      '<label class="form-label" for="new-writing-title">稿件标题</label><input class="input" id="new-writing-title" maxlength="150" required>',
+      '<button class="button" data-action="close-modal">取消</button><button class="button primary" data-action="generate-writing">创建草稿</button>');
+    return;
+  }
   const body=`<div class="form-group"><label class="form-label">选题来源</label><select class="select" id="writing-source"><option>洞察建议：屏障修护周期内容缺口</option><option>话题挖掘：泛红肌可以用烟酰胺吗？</option><option>排名异常：DeepSeek 核心问题下降</option><option>自定义选题</option></select></div><div class="form-group"><label class="form-label">稿件标题 / 核心问题</label><input class="input" id="new-writing-title" value="敏感肌屏障修护需要多久？一份科学周期指南"></div><div class="form-row"><div class="form-group"><label class="form-label">内容模板</label><select class="select"><option>问题解答型</option><option>成分科普型</option><option>选购指南型</option></select></div><div class="form-group"><label class="form-label">目标引擎</label><select class="select"><option>豆包 + DeepSeek</option><option>腾讯元宝</option><option>全部引擎</option></select></div></div><div class="form-group"><label class="form-label">事实与表达要求</label><textarea class="textarea" rows="3">仅引用品牌资料库与授权来源\n结论前置，数字带口径，内嵌常见问题\n避免医疗效果承诺与绝对化表达</textarea></div><div class="risk-card" style="border-left-color:var(--teal);background:var(--teal-soft)"><strong>循证护栏已启用</strong><p>成文中的每个关键事实都会标注出处，自动执行禁用词与来源时效检查。</p></div>`;
   openModal('写稿 Agent','从监测缺口出发，生成事实可核验的结构化稿件',body,'<button class="button" data-action="close-modal">取消</button><button class="button primary" data-action="generate-writing">'+icon('sparkles')+'生成稿件</button>',true);
 }
 function showPublishConfirm(){
+  if (API.online) {
+    const approved = documents.filter(doc => doc.status === '已通过');
+    if (!canOperate() || !state.selectedChannels.size) return;
+    if (!approved.length) { toast('请先在循证写作中审核一篇稿件', 'error'); return; }
+    const selected = channels.filter(channel => state.selectedChannels.has(channel.id));
+    const total = selected.reduce((sum, channel) => sum + channel.price, 0);
+    const options = approved.map(doc => `<option value="${doc.id}">${esc(doc.title)}</option>`).join('');
+    openModal('确认创建发布工单', '工单用于内部跟踪和登记发布链接。',
+      `<label class="form-label" for="publish-article">审核通过的稿件</label><select class="select" id="publish-article">${options}</select>
+      <div class="evidence-card mt-16">${selected.map(channel => `<div class="cart-summary-row"><span>${esc(channel.name)}</span><strong>¥${money(channel.price)}</strong></div>`).join('')}
+      <div class="cart-summary-row total"><span>预计费用</span><strong>¥${money(total)}</strong></div></div>
+      <label class="check-card"><input type="checkbox" class="checkbox" id="publish-confirmed">确认稿件、渠道和预计费用</label>`,
+      '<button class="button" data-action="close-modal">取消</button><button class="button primary" data-action="confirm-publish">创建工单</button>');
+    return;
+  }
   const selected=channels.filter(c=>state.selectedChannels.has(c.id)),total=selected.reduce((s,c)=>s+c.price,0);
   const body=`<div class="form-group"><label class="form-label">待发布稿件</label><select class="select"><option>${documents[state.selectedDoc].title}</option><option>换季泛红的护肤步骤：精简比叠加更重要</option></select></div><div class="evidence-card"><strong>已选 ${selected.length} 个渠道</strong>${selected.map(c=>`<div class="cart-summary-row"><span>${c.name} · ${c.type}</span><strong>¥${money(c.price)}</strong></div>`).join('')}<div class="cart-summary-row total"><span>订单合计</span><strong>¥${money(total)}</strong></div></div><label class="check-card"><input type="checkbox" class="checkbox" checked>稿件已通过事实核验，确认提交发布审核</label><p class="form-help">发布状态与收录链接将逐单回传；发布失败全额退款。本原型不会创建真实订单。</p>`;
   openModal('确认一键分发','将创建独立发布工单，关键操作需人工确认',body,'<button class="button" data-action="close-modal">取消</button><button class="button primary" data-action="confirm-publish">'+icon('send')+'确认分发</button>');
@@ -44,3 +74,30 @@ function startDiagnosis(){
   setTimeout(()=>{const body=`<div class="report-score"><div class="score-ring"><span>72<small>AI 可见性</small></span></div><div><h3>${esc(brand)} · AI 品牌诊断</h3><p>5 大引擎 × 2 终端 · 诊断时间 2026-11-17<br>数据快照与原始引用已完成存证</p></div></div><div class="grid grid-3"><div class="metric-card" style="background:var(--surface-soft)"><small class="muted">品牌提及率</small><div class="metric-value" style="margin-top:8px">58.6<small>%</small></div></div><div class="metric-card" style="background:var(--surface-soft)"><small class="muted">平均推荐排名</small><div class="metric-value" style="margin-top:8px">3.2<small>位</small></div></div><div class="metric-card" style="background:var(--surface-soft)"><small class="muted">有效引用源</small><div class="metric-value" style="margin-top:8px">86<small>个</small></div></div></div><div class="risk-card" style="border-left-color:var(--orange);background:var(--orange-soft)"><strong>核心差距</strong><p>DeepSeek 与通义千问中的权威信源覆盖不足，竞品在“成分机制”内容上的引用占比领先 18%。</p></div><div class="risk-card" style="border-left-color:var(--teal);background:var(--teal-soft)"><strong>优先建议</strong><p>先补齐 2 篇成分与屏障周期科普，再通过权威媒体和问答社区建立高采信信源，7 天后复测。</p></div>`;openModal('单次诊断报告','报告已生成 · 消耗 200 积分（原型模拟）',body,'<button class="button" data-action="export-report">'+icon('download')+'导出完整报告</button><button class="button primary" data-action="subscribe-monitor">开启持续监测</button>',true)},1100);
 }
 function simpleModal(title,message){openModal(title,'',`<div class="empty-state" style="padding:22px">${icon('info',30)}<h3>${title}</h3><p style="line-height:1.8">${message}</p></div>`,'<button class="button primary" data-action="close-modal">知道了</button>')}
+
+function showReviewDialog(doc) {
+  if (!canOperate() || doc?.status !== '待审核') return;
+  openModal('审核稿件', esc(doc.title),
+    `<div class="form-group"><label class="form-label" for="review-result">审核结果</label><select class="select" id="review-result"><option value="approve">通过</option><option value="return">退回修改</option></select></div>
+    <label class="form-label" for="review-note">审核意见（退回时必填）</label><textarea class="textarea" id="review-note" maxlength="500" rows="4"></textarea>`,
+    '<button class="button" data-action="close-modal">取消</button><button class="button primary" data-action="confirm-review">确认审核结果</button>');
+}
+
+function showOrderDialog(order) {
+  if (!order || !canOperate()) return;
+  const details = `<p>${esc(order.channelName)} · ${esc(order.status)} · 预计 ¥${money(order.cost)}</p>
+    <p>创建时间 ${esc(displayTime(order.createdAt))} · ${esc(order.createdBy || '—')}</p>`;
+  if (order.status !== '待处理') {
+    const link = order.publicationUrl && /^https?:\/\//i.test(order.publicationUrl)
+      ? `<p><a class="record-link" href="${esc(order.publicationUrl)}" target="_blank" rel="noopener noreferrer">${esc(order.publicationUrl)}</a></p>` : '';
+    openModal('发布工单', esc(order.code), `${details}${link}<p>${esc(order.resolutionNote || '')}</p>
+      <p>处理时间 ${esc(displayTime(order.resolvedAt))} · ${esc(order.resolvedBy || '—')}</p>`);
+    return;
+  }
+  openModal('处理发布工单', esc(order.code), `${details}<div class="form-group">
+    <label class="form-label" for="order-result">处理结果</label><select class="select" id="order-result"><option value="register">登记发布链接</option><option value="cancel">作废工单</option></select></div>
+    <div class="form-group"><label class="form-label" for="order-url">发布链接（登记时必填）</label><input class="input" id="order-url" type="url" maxlength="2048"></div>
+    <div class="form-group"><label class="form-label" for="order-note">说明（作废时必填）</label><textarea class="textarea" id="order-note" rows="3" maxlength="500"></textarea></div>
+    <label class="check-card"><input type="checkbox" class="checkbox" id="order-confirmed">确认处理结果</label>`,
+    `<button class="button" data-action="close-modal">关闭</button><button class="button primary" data-action="resolve-order" data-id="${order.id}">确认处理</button>`);
+}

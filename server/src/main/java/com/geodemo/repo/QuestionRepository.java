@@ -8,6 +8,4 @@ import java.util.List;
 public interface QuestionRepository extends JpaRepository<MonitorQuestion, Long> {
 
     List<MonitorQuestion> findByBrandIdOrderByIdAsc(Long brandId);
-
-    long deleteByBrandId(Long brandId);
 }

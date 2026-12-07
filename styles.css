@@ -660,3 +660,30 @@ tbody tr:hover { background: #fbfbfe; }
   .toast-stack { left: 15px; right: 15px; bottom: 15px; }
   .toast { min-width: 0; max-width: none; width: 100%; }
 }
+
+[hidden] { display: none !important; }
+.login-screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.login-card { width: min(100%, 400px); padding: 26px; display: grid; gap: 10px; }
+.login-card .brand-logo { padding: 0; margin-bottom: 12px; }
+.login-card h1 { margin: 0 0 8px; font-size: 24px; }
+.login-card .input { width: 100%; }
+.login-card .form-help { margin: 0; min-height: 24px; }
+.workspace-editor { padding: 20px; min-width: 0; }
+.workspace-editor .textarea { width: 100%; min-height: 300px; resize: vertical; line-height: 1.7; margin-top: 12px; }
+.workspace-editor .editor-toolbar { padding-inline: 0; flex-wrap: wrap; }
+.workspace-editor .workflow-meta { line-height: 1.7; overflow-wrap: anywhere; }
+.record-link { overflow-wrap: anywhere; }
+.workspace-editor .input { width: 100%; }
+.writer-layout:has(.workspace-editor) { grid-template-columns: minmax(150px, 230px) minmax(0, 1fr); }
+button.document-item { width: 100%; text-align: left; }
+.agent-prompt-list { display: grid; gap: 8px; }
+.agent-result details { margin: 10px 0; }
+.agent-result details li { margin-bottom: 8px; }
+@media (max-width: 600px) {
+  .writer-layout:has(.workspace-editor) { grid-template-columns: minmax(0, 1fr); }
+}
+.workspace-shortcut { display: flex; align-items: center; gap: 12px; padding: 16px; text-align: left; color: inherit; cursor: pointer; }
+.workspace-shortcut:hover { border-color: var(--primary); }
+.workspace-shortcut span:nth-child(2) { flex: 1; }
+.workspace-shortcut strong, .workspace-shortcut small { display: block; }
+.workspace-shortcut small { color: var(--muted); margin-top: 4px; }

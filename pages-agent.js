@@ -1,16 +1,38 @@
-function agentMessage(m){
-  if(m.role==='user')return `<div class="chat-message user"><span class="user-avatar">林</span><div class="message-bubble">${esc(m.text)}</div></div>`;
-  return `<div class="chat-message"><span class="agent-avatar">${icon('agent',16)}</span><div class="message-bubble">${m.html||esc(m.text)}</div></div>`;
+const agentPrompts = [
+  ['attribution', '汇总当前品牌的监测概览'],
+  ['insight', '诊断排名下降最明显的问题'],
+  ['layers', '按样例引用量推荐渠道并计算预算'],
+  ['edit', '生成一篇解释当前监测结果的循证初稿'],
+  ['file', '列出当前品牌待审核稿件']
+];
+
+function renderAgentAnswer(answer) {
+  const evidence = answer.evidence.map(item => `<li><strong>${esc(item.source)} #${item.id} · ${esc(item.title)}</strong><p>${esc(item.excerpt)}</p></li>`).join('');
+  return `<div class="agent-result"><span class="status-pill ${answer.outcome === '已回答' ? 'success' : 'warning'}">${esc(answer.outcome)}</span>
+    <div>${apiTextToHtml(answer.reply)}</div>
+    ${evidence ? `<details><summary>查看 ${answer.evidence.length} 项回答依据</summary><ul>${evidence}</ul></details>` : ''}
+    <p class="form-help">对话 #${answer.id} · ${esc(answer.task)} · ${esc(displayTime(answer.createdAt))}</p></div>`;
 }
-function agentTaskPanel(){
-  const steps=[['读取监测数据','120 个问题 · 12,480 条答案'],['诊断波动原因','竞品信源与内容缺口对比'],['规划优化任务','2 篇稿件 · 4 个高采信渠道'],['交付并持续复测','写作、发稿与引用回流追踪']];
-  return `<aside class="card task-panel"><div class="task-panel-section"><h3>当前任务计划 <span class="status-pill ${state.agentExecuted?'success':'purple'}">${state.agentExecuted?'已完成':'已规划'}</span></h3><div class="task-steps">${steps.map((s,i)=>{const done=state.agentExecuted||i<2,active=!state.agentExecuted&&i===2;return `<div class="task-step ${done?'done':active?'active':''}"><span class="step-dot">${done?icon('check',11):i+1}</span><div><strong>${s[0]}</strong><small>${s[1]}</small></div></div>`}).join('')}</div>${state.agentExecuted?`<button class="button soft" style="width:100%" data-route="writing">${icon('file')}查看交付稿件</button>`:`<button class="button primary" style="width:100%" data-action="execute-task">${icon('play')}确认执行任务</button>`}</div><div class="task-panel-section"><h3>已调用的记忆与资料</h3><div class="memory-tags"><span class="memory-tag">品牌知识库</span><span class="memory-tag">近 90 天监测</span><span class="memory-tag">竞品实体库</span><span class="memory-tag">历史投放结果</span><span class="memory-tag">禁用词规范</span></div></div><div class="task-panel-section"><h3>运行原则</h3><p class="form-help">业务理解 → 记忆调用 → 逻辑推理 → 方案规划。Agent 仅使用已授权资料，关键发布操作需人工确认。</p></div></aside>`;
+
+function renderAgent() {
+  const history = API.online ? '<button class="button" data-action="agent-history">对话记录</button>' : '';
+  const input = API.online ? `<div class="chat-input-area"><div class="chat-input-box">
+    <textarea id="agent-input" maxlength="1000" placeholder="输入一个当前品牌的任务" aria-label="给 Agent 发送任务"></textarea>
+    <div class="chat-input-tools"><button class="chat-send" data-action="agent-send" aria-label="发送">${icon('send',14)}</button></div></div></div>` : '';
+  const messages = state.chat?.length ? state.chat.map(message => message.role === 'user'
+    ? `<div class="chat-message user"><div class="message-bubble">${esc(message.text)}</div></div>`
+    : `<div class="chat-message"><span class="agent-avatar">${icon('agent',16)}</span><div class="message-bubble">${message.answer ? renderAgentAnswer(message.answer) : esc(message.text)}</div></div>`).join('')
+    : `<div class="chat-welcome"><span class="agent-avatar">${icon('agent',23)}</span><h2>${esc(state.brand.name)}的任务助手</h2><p>${API.online ? '选择一个任务，或用自己的话提问。' : '从后端打开工作台并登录后即可查询。'}</p></div>`;
+  return `${pageHeading('GEO Agent', '查询当前品牌的样本、知识条目和待审核稿件。审核与发稿由对应角色在工作台确认。', history)}
+    <div class="agent-layout"><section class="card agent-chat"><div class="agent-header"><span class="agent-avatar">${icon('agent',18)}</span><div><strong>GEO 优化智能体</strong><small>${esc(state.brand.name)}</small></div></div>
+    <div class="chat-scroll" id="chat-scroll" aria-live="polite">${messages}</div>${input}</section>
+    <aside class="card task-panel"><div class="task-panel-section"><h3>可处理的任务</h3><div class="agent-prompt-list">
+    ${agentPrompts.map(([glyph, prompt]) => `<button class="prompt-card" data-action="agent-prompt" data-prompt="${esc(prompt)}" ${API.online ? '' : 'disabled'}>${icon(glyph)}${esc(prompt)}</button>`).join('')}
+    </div></div><div class="task-panel-section"><h3>数据范围</h3><p class="form-help">使用工作台数据库中的演示监测结果和知识条目。缺少时间序列、原始信源或授权资料时，会指出缺少的依据。</p></div></aside></div>`;
 }
-function renderAgent(){
-  const welcome=`<div class="chat-welcome"><span class="agent-avatar">${icon('agent',23)}</span><h2>今天想优化什么？</h2><p>我可以读取 ${state.brand.name} 的监测数据、品牌知识库与历史运营结果，从发现问题到交付优化方案一步完成。</p></div><div class="prompt-grid"><button class="prompt-card" data-action="agent-prompt" data-prompt="分析本周 AI 可见性变化，并给出优化任务"><span>${icon('attribution')}</span>分析本周 AI 可见性变化，并给出优化任务</button><button class="prompt-card" data-action="agent-prompt" data-prompt="挖掘敏感肌修护相关的蓝海话题"><span>${icon('insight')}</span>挖掘敏感肌修护相关的蓝海话题</button><button class="prompt-card" data-action="agent-prompt" data-prompt="针对 DeepSeek 排名下降生成循证稿件"><span>${icon('edit')}</span>针对 DeepSeek 排名下降生成循证稿件</button><button class="prompt-card" data-action="agent-prompt" data-prompt="复盘上月发稿效果并调整渠道预算"><span>${icon('trend')}</span>复盘上月发稿效果并调整渠道预算</button></div>`;
-  const messages=state.chat?.length?state.chat.map(agentMessage).join(''):welcome;
-  return `${pageHeading('GEO Agent','理解业务、调用记忆、推理解释并规划行动，让数据到执行一步完成。','<span class="status-pill success"><i></i>长效记忆已连接</span>')}<div class="agent-layout"><section class="card agent-chat"><div class="agent-header"><span class="agent-avatar">${icon('agent',18)}</span><div><strong>GEO 优化智能体</strong><small>已读取 ${state.brand.name} 品牌工作台</small></div><span class="status-pill neutral">GPT · 原型模拟</span></div><div class="chat-scroll" id="chat-scroll">${messages}</div><div class="chat-input-area"><div class="chat-input-box"><textarea id="agent-input" placeholder="输入任务，例如：分析本周排名变化并生成优化方案…" aria-label="给 Agent 发送任务"></textarea><div class="chat-input-tools"><span><button class="editor-tool" aria-label="添加附件" data-action="agent-attachment">${icon('paperclip')}</button><button class="editor-tool" aria-label="引用监测数据" data-action="agent-data">${icon('attribution')}</button></span><button class="chat-send" data-action="agent-send" aria-label="发送">${icon('send',14)}</button></div></div><div class="chat-disclaimer">原型中的 Agent 回复为前端模拟，不会调用真实模型或执行外部操作</div></div></section>${agentTaskPanel()}</div>`;
-}
-function agentDefaultResponse(prompt){
-  return `<p>我已完成对当前工作台数据的初步分析。针对“<strong>${esc(prompt)}</strong>”，发现两个主要机会：</p><p>1. <strong>信源缺口：</strong>DeepSeek 更偏好权威媒体的成分机制内容，本品在该类信源上的覆盖低于主要竞品。<br>2. <strong>内容缺口：</strong>“屏障修护周期”相关提问增长明显，现有内容缺少结构化周期说明与 FAQ。</p><p>我建议优先生成 2 篇循证稿件，并组合知乎、搜狐网、新华网客户端与什么值得买进行分发。右侧已生成任务计划。</p><button class="chat-action" data-action="execute-task">确认并执行优化任务 →</button>`;
+
+function showAgentHistory(records) {
+  const body = records.length ? records.map(item => `<details class="evidence-card"><summary>${esc(item.prompt)} · ${esc(displayTime(item.createdAt))}</summary>${renderAgentAnswer(item)}</details>`).join('') : '<p>当前品牌暂无对话记录。</p>';
+  openModal('对话记录', '当前账号在此品牌最近的 20 次对话', body,
+    '<button class="button" data-action="close-modal">关闭</button>', true);
 }

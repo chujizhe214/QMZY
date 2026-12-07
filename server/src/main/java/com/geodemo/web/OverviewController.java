@@ -4,6 +4,7 @@ import com.geodemo.domain.Brand;
 import com.geodemo.domain.MonitorQuestion;
 import com.geodemo.repo.BrandRepository;
 import com.geodemo.repo.QuestionRepository;
+import com.geodemo.service.WorkspaceAccess;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -28,15 +29,20 @@ public class OverviewController {
     private final BrandRepository brands;
     private final QuestionRepository questions;
 
-    public OverviewController(BrandRepository brands, QuestionRepository questions) {
+    private final WorkspaceAccess access;
+
+    public OverviewController(BrandRepository brands, QuestionRepository questions, WorkspaceAccess access) {
         this.brands = brands;
         this.questions = questions;
+        this.access = access;
     }
 
     @GetMapping("/overview")
     public ResponseEntity<Map<String, Object>> overview(@RequestParam Long brandId) {
+        access.requireBrand(brandId);
         return brands.findById(brandId).map(brand -> {
-            List<MonitorQuestion> list = questions.findByBrandIdOrderByIdAsc(brandId);
+            List<MonitorQuestion> allQuestions = questions.findByBrandIdOrderByIdAsc(brandId);
+            List<MonitorQuestion> list = allQuestions.stream().filter(q -> !Boolean.TRUE.equals(q.pendingCollection)).toList();
             double mention = avg(list, q -> q.mentionRate);
             double top3 = avg(list, q -> q.top3Rate);
             // 可见性 = 提及率 60% + TOP3 推荐率 40%，与需求说明书的复合评分口径一致
@@ -67,7 +73,7 @@ public class OverviewController {
 
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("brand", brand);
-            body.put("questionCount", list.size());
+            body.put("questionCount", allQuestions.size());
             body.put("metrics", metrics);
             body.put("engines", engines);
             body.put("competitors", competitors);

@@ -1,121 +1,39 @@
-# 透镜 GEO · 产品原型（含后端）
+# 透镜 GEO · 中期答辩版本
 
-GEO（生成式引擎优化）平台原型。前端为原生 HTML/CSS/JS 单页应用，后端为 Spring Boot + PostgreSQL。
+透镜 GEO 是生成式引擎优化平台。前端是原生 HTML、CSS 和 JavaScript，后端使用 Java 21+、Spring Boot、Spring Security 和 PostgreSQL。当前版本支持监控问题配置、稿件审核与内部发布工单，以及基于演示数据的 GEO Agent。项目需求以外层 `GEO` 文件夹中的需求说明书和中期答辩要求为依据，代码继续在 GitHub 的 `chujizhe214/QMZY` 协作。
 
-## 目录结构
+## 本机启动
 
-```
-geodemo/
-├── index.html / styles.css / *.js      前端（原生 SPA）
-│   ├── api.js                          后端适配层（连不上后端时自动退回内置演示数据）
-│   └── pages-*.js                      各业务页面
-└── server/                             Spring Boot 后端
-    ├── pom.xml
-    └── src/main/java/com/geodemo/
-        ├── domain/                     实体：品牌、监控问题、渠道、稿件、发布工单
-        ├── repo/                       JPA 仓储
-        ├── service/AgentService.java   Agent 对话（DeepSeek 可选，未配置时按数据库指标生成）
-        ├── web/                        REST 接口
-        └── config/SeedData.java        首次启动写入种子数据
-```
+在 Windows 安装 JDK 21 或以上版本、Maven 和 PostgreSQL 后，双击 `start-server.cmd`，等待启动后访问 `http://127.0.0.1:8080`。脚本为当前用户在 `%USERPROFILE%\QMZY-GEO` 创建单独的 PostgreSQL 演示实例，使用 `127.0.0.1:15432`，业务数据保存在该实例中。需要自定义数据位置时设置 `GEO_DEMO_DATA`。若脚本找不到 PostgreSQL，可通过 `GEO_PG_BIN` 指定包含 `pg_ctl.exe` 和 `initdb.exe` 的目录。
 
-## 技术栈
+| 角色 | 演示账号 | 演示密码 | 可操作范围 |
+| --- | --- | --- | --- |
+| 内容编辑 | `editor` | `GeoEditor2026!` | 澄光生物，查看监控和智能体、编辑稿件并送审 |
+| 品牌运营 | `operator` | `GeoOperator2026!` | 澄光生物和星野科技，配置监控、审核稿件、处理发布工单 |
 
-- 前端：原生 HTML / CSS / JavaScript，无构建步骤
-- 后端：Java 21、Spring Boot 3.5.6、Spring Data JPA
-- 数据库：PostgreSQL 18
-- 大模型：DeepSeek（OpenAI 兼容接口），可选
+演示账号首次在启用演示账号时写入，用 BCrypt 保存密码散列。可用 `GEO_EDITOR_PASSWORD` 和 `GEO_OPERATOR_PASSWORD` 覆盖本机默认值。双击 `index.html` 可打开离线界面样例。业务操作需要从后端地址登录。
 
-## 启动步骤
+使用已有 PostgreSQL 时，创建业务数据库并为 `GEO_DB_URL`、`GEO_DB_USER`、`GEO_DB_PASSWORD` 设置相应连接值。在本地演示环境设 `GEO_DEMO_ACCOUNTS=true`，然后在仓库根目录执行 `mvn -f server/pom.xml spring-boot:run`。应用默认监听 `127.0.0.1`。
 
-### 1. 启动 PostgreSQL
+## 中期现场演示
 
-本机安装在 `D:\develop\pgsql`，未注册 Windows 服务，需要手动启动：
+1. 使用编辑账号登录澄光生物，创建稿件、输入正文并点击「保存草稿」。刷新页面核对正文，再点击「提交审核」。可展示待审核稿件不可编辑，编辑菜单中没有发稿入口。
+2. 退出后使用运营账号登录，在「循证写作」打开待审核稿件。可选择退回并填写原因，再由编辑修改、送审，最后由运营通过审核。
+3. 运营进入「精准发稿」，勾选两个渠道，选择通过审核的稿件，核对预计费用并勾选确认。两个工单各自关联品牌、稿件和渠道。登记其中一个工单的发布链接，作废另一个并填写原因，再刷新核对状态和有效工单费用。
+4. 运营在「中立监测」保留至少一个已有样例问题并增加一条新问题，保存后刷新。新问题显示「待采集」，已有问题保留样例指标。
+5. 打开 GEO Agent，依次点击下面五个任务。展开回答依据，再从「对话记录」查找同一条回答。可补充询问「查询其他品牌实时销量」和「立即发布稿件并付款」，现场查看范围限制和人工交接提示。
 
-```bat
-"D:\develop\pgsql\bin\pg_ctl.exe" -D "D:\develop\pgsql\data" -l "D:\develop\pgsql\data\server.log" start
-```
+| Agent 输入 | 验收输出 |
+| --- | --- |
+| 汇总当前品牌的监测概览 | 问题总数、待采集数、已有样例的平均提及率与 TOP3 推荐率 |
+| 诊断排名下降最明显的问题 | 样例中降幅最大的问题、原始指标和下一步复查任务 |
+| 按样例引用量推荐渠道并计算预算 | 三个渠道、参考单价、合计费用和渠道记录 |
+| 生成一篇解释当前监测结果的循证初稿 | 结论、数据口径、适用边界、FAQ 和引用依据 |
+| 列出当前品牌待审核稿件 | 条数、稿件清单和审核流程依据 |
 
-或双击仓库根目录的 `start-db.cmd`。
+## 数据与边界
 
-如需开机自启，请用管理员身份执行一次：
-
-```bat
-"D:\develop\pgsql\bin\pg_ctl.exe" register -N postgresql-x64-18 -D "D:\develop\pgsql\data" -S auto
-```
-
-### 2. 启动后端
-
-```bat
-cd server
-mvn spring-boot:run
-```
-
-或双击 `start-server.cmd`。启动后访问 http://localhost:8080
-
-后端会自动建表（`ddl-auto: update`），并在首次启动时写入种子数据（品牌 3 个、监控问题 7 条、渠道 7 个、稿件 4 篇）。
-
-### 3. 配置大模型（可选）
-
-不配置也能用：Agent 会用数据库指标按规则生成回答。配置后由 DeepSeek 真实回答：
-
-```bat
-set DEEPSEEK_API_KEY=你的密钥
-mvn spring-boot:run
-```
-
-## 数据库
-
-| 项 | 值 |
-|----|----|
-| 地址 | `jdbc:postgresql://127.0.0.1:5432/geodemo` |
-| 用户 | `postgres` |
-| 密码 | `postgres`（本地 trust 认证，密码不校验） |
-
-手工建库：
-
-```sql
-CREATE DATABASE geodemo WITH ENCODING 'UTF8';
-```
-
-## 接口清单
-
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| GET | `/api/health` | 健康检查，返回各表记录数 |
-| GET | `/api/bootstrap` | 前端启动数据：品牌、渠道、稿件、问题集 |
-| GET | `/api/brands` | 品牌列表 |
-| GET | `/api/overview?brandId=1` | 总览指标、引擎得分、竞品对比（按数据库实时计算） |
-| GET | `/api/questions?brandId=1` | 监控问题列表 |
-| PUT | `/api/questions` | 保存监控问题集（整组替换） |
-| GET | `/api/channels` | 渠道列表 |
-| GET | `/api/articles?brandId=1` | 稿件列表 |
-| POST | `/api/articles` | 新建稿件 |
-| PUT | `/api/articles` | 保存稿件标题 / 正文 / 状态 |
-| GET | `/api/orders` | 发布工单列表（含合计费用） |
-| POST | `/api/orders` | 一键分发，按渠道逐单落库 |
-| POST | `/api/agent/chat` | Agent 对话，返回 `{reply, source, latencyMs}` |
-
-## 前后端对接方式
-
-`api.js` 在页面加载后拉取 `/api/bootstrap`：
-
-- 成功 → 覆盖内置演示数据，右上角显示「已连接后端 · PostgreSQL」
-- 失败 → 保持内置演示数据，右上角显示「离线演示数据」，所有交互仍可用
-
-已接后端的交互：
-
-| 页面 | 行为 | 落库情况 |
-|------|------|----------|
-| 品牌总览 | 四个指标、引擎得分 | 由后端按问题集实时计算 |
-| 中立监测 | 保存监控问题集 | 写入 `monitor_question` |
-| 循证写作 | 生成稿件、提交审核 | 写入 / 更新 `article` |
-| 精准发稿 | 确认一键分发 | 写入 `publish_order`，刷新后仍在 |
-| GEO Agent | 发送任务 | 调用后端，配置密钥时走大模型 |
-
-## 已知边界
-
-- 未接入真实 AI 引擎采集（豆包、DeepSeek 等），监测数据为种子数据
-- 未接入真实媒体发布渠道，工单状态不会真实流转
-- 无登录鉴权，接口均为本地开发直连
-- 向量检索（pgvector）尚未启用，知识库能力待后续迭代
+- Agent 使用当前品牌的数据库记录和本地知识条目，支持固定范围内的自然语言任务。相同数据下可重复得到相同回答。日志保存原答复及依据快照，仅当前账号可读取其在该品牌的记录。初稿以文本返回，可由编辑确认后录入稿件。
+- 发布工单为内部业务跟踪，发布链接由运营手动登记。预算为估算，真实媒体发布、支付退款、引用跟踪和效果归因尚未接入。
+- 演示库含预置监测样本。真实引擎采集、多终端适配、原始快照和产品授权资料接入仍待完成。旧版工单没有明确的品牌和稿件关联，原记录保留在库中，业务列表仅显示可归属当前品牌的工单。
+- 洞察分析、效果归因、商品卡和单次诊断仍为样例功能展示。云效若属于课程必查项，需根据老师指定方式交付 GitHub 上的提交记录。

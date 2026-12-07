@@ -10,6 +10,7 @@ import com.geodemo.repo.ChannelRepository;
 import com.geodemo.repo.QuestionRepository;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
+import org.springframework.core.annotation.Order;
 
 import java.util.List;
 
@@ -17,6 +18,7 @@ import java.util.List;
  * 首次启动时写入演示种子数据；已有数据则跳过，避免重复插入。
  */
 @Component
+@Order(10)
 public class SeedData implements CommandLineRunner {
 
     private final BrandRepository brands;
