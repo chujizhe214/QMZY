@@ -29,7 +29,7 @@ function routeAllowed(route) {
 
 function apiBadge(text, online) {
   const badge = document.querySelector('.freshness');
-  badge.innerHTML = `<i style="background:${online ? '#0f9f8f' : '#c4c8d2'}"></i> ${esc(text)}`;
+  badge.innerHTML = `<i style="background:${online ? '#188038' : '#c4c8d2'}"></i> ${esc(text)}`;
 }
 
 function apiShowLogin(message = '') {

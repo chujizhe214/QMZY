@@ -47,25 +47,45 @@ const iconPaths = {
   image:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>',
   copy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
-  users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>'
+  users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+  /* 以下取自 elmo 前端（lucide 图标集，MIT）用于补充语义图标 */
+  key:'<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.8 12.2 8.7-8.7M16.4 6.6l2.5 2.5M19 4l2.5 2.5"/>',
+  lock:'<rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+  gauge:'<path d="m12 14 4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/>',
+  activity:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  route:'<circle cx="6" cy="19" r="3"/><circle cx="18" cy="5" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/>',
+  megaphone:'<path d="m3 11 18-5v12L3 14v-3Z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+  bot:'<rect x="3" y="11" width="18" height="10" rx="3"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4M8 16h.01M16 16h.01"/>',
+  database:'<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/>',
+  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18Z"/>',
+  circleCheck:'<circle cx="12" cy="12" r="9"/><path d="m8.5 12.4 2.4 2.4 4.6-5"/>',
+  barChart:'<path d="M3 3v18h18"/><path d="M8 17V9M13 17V5M18 17v-6"/>',
+  compass:'<circle cx="12" cy="12" r="9"/><path d="m16 8-2 6-6 2 2-6Z"/>',
+  zap:'<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  logout:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>',
+  upload:'<path d="M12 21V9M7 14l5-5 5 5M4 3h16"/>',
+  hash:'<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
+  minus:'<path d="M5 12h14"/>',
+  list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'
 };
 function icon(name, size=18){return `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths[name]||iconPaths.dashboard}</svg>`}
 function hydrateIcons(root=document){root.querySelectorAll('[data-icon]').forEach(el=>{el.innerHTML=icon(el.dataset.icon)})}
 const navSections=[
   {label:'工作台',items:[['overview','dashboard','品牌总览']]},
   {label:'监测与洞察',items:[['monitoring','radar','中立监测'],['insights','insight','洞察分析','3']]},
-  {label:'内容与增长',items:[['writing','edit','循证写作'],['distribution','send','精准发稿'],['attribution','attribution','效果归因']]},
-  {label:'智能工具',items:[['agent','agent','GEO Agent','dot'],['commerce','cart','电商商品卡']]},
+  {label:'内容与增长',items:[['writing','edit','循证写作'],['distribution','megaphone','精准发稿'],['attribution','route','效果归因']]},
+  {label:'智能工具',items:[['agent','bot','GEO Agent','dot'],['commerce','cart','电商商品卡']]},
   {label:'其他',items:[['diagnosis','scan','单次诊断'],['workspaces','layers','多品牌工作台']]}
 ];
 const routeMeta={overview:['工作台','品牌总览'],monitoring:['监测与洞察','中立监测'],insights:['监测与洞察','洞察分析'],writing:['内容与增长','循证写作'],distribution:['内容与增长','精准发稿'],attribution:['内容与增长','效果归因'],agent:['智能工具','GEO Agent'],commerce:['智能工具','电商商品卡'],diagnosis:['其他','单次诊断'],workspaces:['其他','多品牌工作台']};
 const brands=[{name:'澄光生物',industry:'美妆个护',avatar:'澄',color:'#e5e9ff',ink:'#5058b9'},{name:'星野科技',industry:'智能家居',avatar:'星',color:'#e1f3ed',ink:'#287a66'},{name:'沐岚生活',industry:'母婴生活',avatar:'沐',color:'#fff0df',ink:'#b87532'}];
 const state={route:'overview',brand:brands[0],date:'近 30 天',terminal:'全部终端',monitorTab:'排名监测',writingTab:'稿件工作台',distributionTab:'渠道资源',selectedChannels:new Set(),channelType:'全部类型',addedTopics:new Set(),verified:false,selectedDoc:0,diagnosisDone:false,overview:null};
-const engineColors={豆包:'#3478f6',DeepSeek:'#635bff',腾讯元宝:'#0f9f8f',通义千问:'#ed8b32',文心一言:'#3478f6'};
+const engineColors={豆包:'#1a73e8',DeepSeek:'#a142f4',腾讯元宝:'#188038',通义千问:'#f9ab00',文心一言:'#12b5cb'};
 let chartSequence=0;
 function esc(value=''){return String(value).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]))}
 function money(n){return Number(n).toLocaleString('zh-CN')}
-function sparkline(values,color='#635bff'){
+function sparkline(values,color='#1a73e8'){
   if(!Array.isArray(values)||values.length<2)return '';
   const w=76,h=34,min=Math.min(...values),max=Math.max(...values),range=max-min||1;
   const pts=values.map((v,i)=>`${i*w/(values.length-1)},${h-3-(v-min)/range*(h-8)}`).join(' ');
@@ -74,12 +94,12 @@ function sparkline(values,color='#635bff'){
 function lineChart(series,labels=['10/19','10/23','10/27','10/31','11/04','11/08','11/12','11/17'],max=100){
   const W=720,H=250,L=38,R=14,T=14,B=30,pw=W-L-R,ph=H-T-B,id=`chart-${++chartSequence}`;
   let out=`<svg class="line-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="趋势图"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${series[0].color}" stop-opacity=".18"/><stop offset="1" stop-color="${series[0].color}" stop-opacity="0"/></linearGradient></defs>`;
-  for(let i=0;i<=4;i++){const y=T+ph*i/4,v=Math.round(max-(max*i/4));out+=`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#eceef3"/><text x="${L-9}" y="${y+3}" text-anchor="end" font-size="9" fill="#9ba2b1">${v}</text>`}
-  labels.forEach((l,i)=>{const x=L+pw*i/(labels.length-1);out+=`<text x="${x}" y="${H-8}" text-anchor="middle" font-size="9" fill="#9ba2b1">${l}</text>`});
+  for(let i=0;i<=4;i++){const y=T+ph*i/4,v=Math.round(max-(max*i/4));out+=`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#e8eaed"/><text x="${L-9}" y="${y+3}" text-anchor="end" font-size="9" fill="#80868b">${v}</text>`}
+  labels.forEach((l,i)=>{const x=L+pw*i/(labels.length-1);out+=`<text x="${x}" y="${H-8}" text-anchor="middle" font-size="9" fill="#80868b">${l}</text>`});
   series.forEach((s,si)=>{const pts=s.data.map((v,i)=>[L+pw*i/(s.data.length-1),T+ph-(v/max)*ph]);const path=pts.map((p,i)=>`${i?'L':'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');if(si===0)out+=`<path d="${path} L${pts.at(-1)[0]},${T+ph} L${pts[0][0]},${T+ph}Z" fill="url(#${id})"/>`;out+=`<path d="${path}" fill="none" stroke="${s.color}" stroke-width="${si===0?2.5:1.8}" stroke-linecap="round" stroke-linejoin="round"/>`;pts.forEach((p,i)=>{if(i===pts.length-1||si===0&&i%2===0)out+=`<circle cx="${p[0]}" cy="${p[1]}" r="${i===pts.length-1?3.5:2.5}" fill="#fff" stroke="${s.color}" stroke-width="2"/>`})});
   return out+'</svg>';
 }
-function metricCard(label,value,unit,delta,iconName,tone,spark,key){return `<article class="card metric-card"${key?` data-metric="${key}"`:''}><div class="metric-top"><span>${label}</span><span class="metric-icon ${tone}">${icon(iconName)}</span></div><div class="metric-value-row"><div><div class="metric-value">${value}<small>${unit}</small></div><div class="metric-delta ${delta.startsWith('+')?'positive':delta.startsWith('-')?'negative':''}"${delta?'':' style="visibility:hidden"'}>${delta.startsWith('+')?icon('up',11):delta.startsWith('-')?icon('down',11):''}${delta}<span>较上期</span></div></div>${sparkline(spark,tone==='teal'?'#0f9f8f':tone==='orange'?'#ed8b32':tone==='blue'?'#3478f6':'#635bff')}</div></article>`}
+function metricCard(label,value,unit,delta,iconName,tone,spark,key){return `<article class="card metric-card"${key?` data-metric="${key}"`:''}><div class="metric-top"><span>${label}</span><span class="metric-icon ${tone}">${icon(iconName)}</span></div><div class="metric-value-row"><div><div class="metric-value">${value}<small>${unit}</small></div><div class="metric-delta ${delta.startsWith('+')?'positive':delta.startsWith('-')?'negative':''}"${delta?'':' style="visibility:hidden"'}>${delta.startsWith('+')?icon('up',11):delta.startsWith('-')?icon('down',11):''}${delta}<span>较上期</span></div></div>${sparkline(spark,tone==='teal'?'#188038':tone==='orange'?'#e37400':tone==='blue'?'#1a73e8':'#1a73e8')}</div></article>`}
 function pageHeading(title,desc,actions=''){return `<div class="page-heading"><div><h1>${title}</h1><p>${desc}</p></div><div class="page-actions">${actions}</div></div>`}
 function dateSelect(){return `<select class="select date-button" data-change="date" aria-label="统计周期"><option ${state.date==='近 7 天'?'selected':''}>近 7 天</option><option ${state.date==='近 30 天'?'selected':''}>近 30 天</option><option ${state.date==='近 90 天'?'selected':''}>近 90 天</option></select>`}
 function engineLogo(name){const cls={'豆包':'doubao','DeepSeek':'deepseek','腾讯元宝':'yuanbao','通义千问':'qwen','文心一言':'wenxin'}[name]||'deepseek';return `<span class="engine-logo ${cls}">${name==='DeepSeek'?'DS':name.slice(0,1)}</span>`}
