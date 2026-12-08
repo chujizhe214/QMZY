@@ -79,7 +79,7 @@ const navSections=[
   {label:'其他',items:[['diagnosis','scan','单次诊断'],['workspaces','layers','多品牌工作台']]}
 ];
 const routeMeta={overview:['工作台','品牌总览'],monitoring:['监测与洞察','中立监测'],insights:['监测与洞察','洞察分析'],writing:['内容与增长','循证写作'],distribution:['内容与增长','精准发稿'],attribution:['内容与增长','效果归因'],agent:['智能工具','GEO Agent'],commerce:['智能工具','电商商品卡'],diagnosis:['其他','单次诊断'],workspaces:['其他','多品牌工作台']};
-const brands=[{name:'澄光生物',industry:'美妆个护',avatar:'澄',color:'#e5e9ff',ink:'#5058b9'},{name:'星野科技',industry:'智能家居',avatar:'星',color:'#e1f3ed',ink:'#287a66'},{name:'沐岚生活',industry:'母婴生活',avatar:'沐',color:'#fff0df',ink:'#b87532'}];
+const brands=[{name:'澄光生物',industry:'美妆个护',avatar:'澄',color:'#e5e9ff',ink:'#5058b9'}];
 const state={route:'overview',brand:brands[0],date:'近 30 天',terminal:'全部终端',monitorTab:'排名监测',writingTab:'稿件工作台',distributionTab:'渠道资源',selectedChannels:new Set(),channelType:'全部类型',addedTopics:new Set(),verified:false,selectedDoc:0,diagnosisDone:false,overview:null,citations:{total:0,domains:[]},responses:{total:0,items:[]}};
 const engineColors={豆包:'#1a73e8',DeepSeek:'#a142f4',腾讯元宝:'#188038',通义千问:'#f9ab00',文心一言:'#12b5cb'};
 let chartSequence=0;
@@ -97,6 +97,14 @@ function lineChart(series,labels=['10/19','10/23','10/27','10/31','11/04','11/08
   for(let i=0;i<=4;i++){const y=T+ph*i/4,v=Math.round(max-(max*i/4));out+=`<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="#e8eaed"/><text x="${L-9}" y="${y+3}" text-anchor="end" font-size="9" fill="#80868b">${v}</text>`}
   labels.forEach((l,i)=>{const x=L+pw*i/(labels.length-1);out+=`<text x="${x}" y="${H-8}" text-anchor="middle" font-size="9" fill="#80868b">${l}</text>`});
   series.forEach((s,si)=>{const pts=s.data.map((v,i)=>[L+pw*i/(s.data.length-1),T+ph-(v/max)*ph]);const path=pts.map((p,i)=>`${i?'L':'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');if(si===0)out+=`<path d="${path} L${pts.at(-1)[0]},${T+ph} L${pts[0][0]},${T+ph}Z" fill="url(#${id})"/>`;out+=`<path d="${path}" fill="none" stroke="${s.color}" stroke-width="${si===0?2.5:1.8}" stroke-linecap="round" stroke-linejoin="round"/>`;pts.forEach((p,i)=>{if(i===pts.length-1||si===0&&i%2===0)out+=`<circle cx="${p[0]}" cy="${p[1]}" r="${i===pts.length-1?3.5:2.5}" fill="#fff" stroke="${s.color}" stroke-width="2"/>`})});
+  const n=labels.length,step=n>1?pw/(n-1):0,tipW=86,tipH=20+series.length*14;
+  for(let i=0;i<n;i++){
+    const x=L+step*i,half=step/2,x0=Math.max(L,x-half),x1=Math.min(W-R,x+half);
+    const tipX=Math.min(Math.max(x-tipW/2,L),W-R-tipW);
+    out+=`<g class="chart-hover"><rect x="${x0.toFixed(1)}" y="${T}" width="${(x1-x0).toFixed(1)}" height="${ph}" fill="transparent"/><line class="chart-guide" x1="${x}" y1="${T}" x2="${x}" y2="${T+ph}" stroke="#9aa0a6" stroke-width="1" stroke-dasharray="3 3"/><g class="chart-tip"><rect x="${tipX}" y="${T+2}" width="${tipW}" height="${tipH}" rx="6" fill="#202124"/><text x="${tipX+10}" y="${T+16}" font-size="9" fill="#bdc1c6">${labels[i]}</text>`;
+    series.forEach((s,si)=>{const ty=T+29+si*14;out+=`<circle cx="${tipX+13}" cy="${ty-2.5}" r="2.5" fill="${s.color}"/><text x="${tipX+20}" y="${ty}" font-size="9.5" fill="#ffffff">${s.data[i]}</text>`});
+    out+='</g></g>';
+  }
   return out+'</svg>';
 }
 function metricCard(label,value,unit,delta,iconName,tone,spark,key){return `<article class="card metric-card"${key?` data-metric="${key}"`:''}><div class="metric-top"><span>${label}</span><span class="metric-icon ${tone}">${icon(iconName)}</span></div><div class="metric-value-row"><div><div class="metric-value">${value}<small>${unit}</small></div><div class="metric-delta ${delta.startsWith('+')?'positive':delta.startsWith('-')?'negative':''}"${delta?'':' style="visibility:hidden"'}>${delta.startsWith('+')?icon('up',11):delta.startsWith('-')?icon('down',11):''}${delta}<span>较上期</span></div></div>${sparkline(spark,tone==='teal'?'#188038':tone==='orange'?'#e37400':tone==='blue'?'#1a73e8':'#1a73e8')}</div></article>`}
