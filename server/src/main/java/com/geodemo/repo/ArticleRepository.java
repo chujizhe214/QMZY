@@ -12,6 +12,7 @@ import java.util.Optional;
 
 public interface ArticleRepository extends JpaRepository<Article, Long> {
     List<Article> findByBrandIdOrderByIdAsc(Long brandId);
+    Optional<Article> findByIdAndBrandId(Long id, Long brandId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select article from Article article where article.id = :id and article.brandId = :brandId")

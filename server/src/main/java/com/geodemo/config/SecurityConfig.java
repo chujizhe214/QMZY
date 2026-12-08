@@ -33,13 +33,14 @@ public class SecurityConfig {
         return http.authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/health", "/api/session/csrf", "/api/session/login").permitAll()
                         .requestMatchers("/api/orders", "/api/orders/**").hasRole("OPERATOR")
+                        .requestMatchers(HttpMethod.DELETE, "/api/demo-samples").hasRole("OPERATOR")
+                        .requestMatchers(HttpMethod.POST, "/api/collect").hasRole("OPERATOR")
                         .requestMatchers(HttpMethod.PUT, "/api/questions").hasRole("OPERATOR")
                         .requestMatchers(HttpMethod.POST, "/api/articles/*/review").hasRole("OPERATOR")
                         .requestMatchers(HttpMethod.POST, "/api/articles", "/api/articles/*/submit").hasRole("EDITOR")
                         .requestMatchers(HttpMethod.PUT, "/api/articles").hasRole("EDITOR")
-                        .requestMatchers(HttpMethod.POST, "/api/engines/*/key", "/api/engines/*/verify")
-                        .hasAnyRole("EDITOR", "OPERATOR")
-                        .requestMatchers(HttpMethod.DELETE, "/api/engines/*/key").hasAnyRole("EDITOR", "OPERATOR")
+                        .requestMatchers(HttpMethod.POST, "/api/engines/*/key", "/api/engines/*/verify").hasRole("OPERATOR")
+                        .requestMatchers(HttpMethod.DELETE, "/api/engines/*/key").hasRole("OPERATOR")
                         .requestMatchers("/api", "/api/**").authenticated()
                         .anyRequest().permitAll())
                 .exceptionHandling(errors -> errors.authenticationEntryPoint((request, response, exception) ->

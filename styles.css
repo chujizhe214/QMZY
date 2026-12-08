@@ -687,6 +687,9 @@ tbody tr:hover { background: #f8fafd; }
 .writer-layout:has(.workspace-editor) { grid-template-columns: minmax(150px, 230px) minmax(0, 1fr); }
 button.document-item { width: 100%; text-align: left; }
 .agent-prompt-list { display: grid; gap: 8px; }
+.agent-knowledge-prompt { margin-top: 8px; }
+body:not(.offline-preview) .usage-card,
+body:not(.offline-preview) .notification-button { display: none; }
 .agent-result details { margin: 10px 0; }
 .agent-result details li { margin-bottom: 8px; }
 @media (max-width: 600px) {

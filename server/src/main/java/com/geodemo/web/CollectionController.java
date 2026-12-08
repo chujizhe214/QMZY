@@ -12,6 +12,8 @@ import com.geodemo.service.OpenAiCompatClient;
 import com.geodemo.service.ProbeResult;
 import com.geodemo.service.WorkspaceAccess;
 import org.springframework.http.HttpStatus;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -76,10 +78,13 @@ public class CollectionController {
     /** 原始回答列表，用于溯源回放 */
     @GetMapping("/responses")
     public Map<String, Object> responses(@RequestParam Long brandId,
+                                         @RequestParam(required = false) Long questionId,
                                          @RequestParam(required = false) String engine,
                                          @RequestParam(defaultValue = "20") int limit) {
         access.requireBrand(brandId);
-        List<PromptResponse> list = responses.findTop200ByBrandIdOrderByCollectedAtDesc(brandId);
+        List<PromptResponse> list = questionId == null
+                ? responses.findTop200ByBrandIdOrderByCollectedAtDesc(brandId)
+                : responses.findByBrandIdAndQuestionIdOrderByCollectedAtDesc(brandId, questionId, PageRequest.of(0, 100));
         List<Map<String, Object>> out = new ArrayList<>();
         int max = Math.max(1, Math.min(limit, 100));
         for (PromptResponse response : list) {
@@ -115,6 +120,7 @@ public class CollectionController {
             item.put("tokensOut", response.tokensOut);
             item.put("error", response.errorMessage);
             item.put("collectedAt", response.collectedAt);
+            item.put("demoSeed", response.demoSeed);
             item.put("citations", refs);
             out.add(item);
         }
@@ -163,8 +169,14 @@ public class CollectionController {
      * 演示结束后可据此把库恢复到干净状态。
      */
     @DeleteMapping("/demo-samples")
-    public Map<String, Object> clearDemoSamples() {
-        List<PromptResponse> seeds = responses.findByDemoSeedTrue();
+    @Transactional
+    public Map<String, Object> clearDemoSamples(@RequestParam Long brandId,
+                                               @RequestParam(defaultValue = "false") boolean confirmed) {
+        access.requireBrand(brandId);
+        if (!confirmed) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请先确认清除当前品牌的演示样本");
+        }
+        List<PromptResponse> seeds = responses.findByBrandIdAndDemoSeedTrue(brandId);
         List<Citation> citationSeeds = new ArrayList<>();
         for (PromptResponse seed : seeds) {
             citationSeeds.addAll(citations.findByResponseId(seed.id));

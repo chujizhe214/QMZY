@@ -2,19 +2,24 @@ package com.geodemo.web;
 
 import com.geodemo.domain.Article;
 import com.geodemo.repo.ArticleRepository;
+import com.geodemo.repo.AgentLogRepository;
+import com.geodemo.service.AgentService;
 import com.geodemo.service.WorkspaceAccess;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 
 @RestController
@@ -25,23 +30,53 @@ public class ArticleController {
     private static final String RETURNED = "已退回";
 
     private final ArticleRepository articles;
+    private final AgentLogRepository agentLogs;
+    private final AgentService agent;
     private final WorkspaceAccess access;
 
-    public ArticleController(ArticleRepository articles, WorkspaceAccess access) {
+    public ArticleController(ArticleRepository articles, AgentLogRepository agentLogs, AgentService agent,
+                             WorkspaceAccess access) {
         this.articles = articles;
+        this.agentLogs = agentLogs;
+        this.agent = agent;
         this.access = access;
     }
 
-    public record Create(Long brandId, String title) { }
+    public record Create(Long brandId, String title, Long agentLogId) { }
     public record Update(Long brandId, Long id, String title, String content, String updatedAt) { }
     public record Submit(Long brandId, String updatedAt) { }
     public record Review(Long brandId, Boolean approved, String note, String updatedAt) { }
+
+    @GetMapping("/{id}/evidence")
+    public List<AgentService.Evidence> evidence(@PathVariable Long id, @RequestParam Long brandId) {
+        access.requireBrand(brandId);
+        var article = articles.findByIdAndBrandId(id, brandId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "稿件不存在"));
+        return agent.evidenceForArticle(article.agentLogId, brandId);
+    }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Article create(@RequestBody Create request) {
         var user = access.requireBrand(request.brandId());
-        var article = new Article(request.brandId(), title(request.title()), DRAFT, Instant.now().toString(), "");
+        String draftTitle = request.title();
+        String text = "";
+        if (request.agentLogId() != null) {
+            var log = agentLogs.findByIdAndAccountIdAndBrandId(request.agentLogId(), user.id, request.brandId())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "当前账号没有这条对话"));
+            String heading = "\n\n循证初稿\n标题｜";
+            int start = log.reply.indexOf(heading);
+            if (!"已回答".equals(log.outcome) || !"优化计划".equals(log.task) || start < 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "这条回答没有可保存的初稿");
+            }
+            text = log.reply.substring(start + heading.length());
+            int firstLine = text.indexOf('\n');
+            if (firstLine < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "初稿正文缺失");
+            draftTitle = text.substring(0, firstLine);
+            text = text.substring(firstLine + 1) + "\n\n监测和知识依据见智能体对话 #" + log.id + "。";
+        }
+        var article = new Article(request.brandId(), title(draftTitle), DRAFT, Instant.now().toString(), text);
+        article.agentLogId = request.agentLogId();
         article.contentFormat = "text";
         article.createdBy = user.username;
         return articles.save(article);

@@ -1,4 +1,4 @@
-﻿param([switch]$DatabaseOnly)
+﻿param([switch]$DatabaseOnly, [switch]$Defense)
 
 $ErrorActionPreference = 'Stop'
 
@@ -81,9 +81,24 @@ function Start-DemoDatabase {
         & $pgCtl start -D $data -l (Join-Path $root 'postgres.log') -o "-h 127.0.0.1 -p $port" -w -t 20
         if ($LASTEXITCODE -ne 0) { throw "演示数据库启动失败。请检查端口 $port 和 $root\postgres.log。" }
     }
-    $env:GEO_DB_URL = "jdbc:postgresql://127.0.0.1:$port/postgres"
-    $env:GEO_DB_USER = 'geo_demo'
     $env:GEO_DB_PASSWORD = (Get-Content -LiteralPath $passwordFile -Raw).Trim()
+    $database = 'postgres'
+    if ($Defense) {
+        $database = 'qmzy_defense'
+        $env:PGPASSWORD = $env:GEO_DB_PASSWORD
+        try {
+            $exists = & (Join-Path $pgBin 'psql.exe') -X -h 127.0.0.1 -p $port -U geo_demo -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'qmzy_defense'"
+            if ($LASTEXITCODE -ne 0) { throw '无法检查答辩数据库。' }
+            if ($exists -ne '1') {
+                & (Join-Path $pgBin 'createdb.exe') -h 127.0.0.1 -p $port -U geo_demo $database
+                if ($LASTEXITCODE -ne 0) { throw '无法创建答辩数据库。' }
+            }
+        } finally {
+            Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+        }
+    }
+    $env:GEO_DB_URL = "jdbc:postgresql://127.0.0.1:$port/$database"
+    $env:GEO_DB_USER = 'geo_demo'
     Write-Host "演示数据库已就绪。数据目录 $data"
 }
 
@@ -98,10 +113,15 @@ $maven = Get-Command mvn.cmd -ErrorAction SilentlyContinue
 if (!$maven) { throw '找不到 Maven。请安装 Maven 并将其 bin 目录加入 PATH。' }
 Start-DemoDatabase
 $env:GEO_DEMO_ACCOUNTS = 'true'
-# 演示种子默认为开，但允许在启动前用 $env:GEO_DEMO_SAMPLES='false' 关掉，
-# 以便做「只保留真实采集数据」的演示。
-if ([string]::IsNullOrEmpty($env:GEO_DEMO_SAMPLES)) { $env:GEO_DEMO_SAMPLES = 'true' }
 $env:GEO_BIND_ADDRESS = '127.0.0.1'
-Write-Host '启动后访问 http://127.0.0.1:8080'
+if ($Defense) {
+    $env:GEO_DEFENSE_MODE = 'true'
+    $env:GEO_DEMO_SAMPLES = 'false'
+    $env:SERVER_PORT = '8082'
+} else {
+    if ([string]::IsNullOrEmpty($env:GEO_DEMO_SAMPLES)) { $env:GEO_DEMO_SAMPLES = 'true' }
+    $env:SERVER_PORT = '8080'
+}
+Write-Host "启动后访问 http://127.0.0.1:$env:SERVER_PORT"
 & $maven.Source -B -f (Join-Path $PSScriptRoot 'server\pom.xml') spring-boot:run
 exit $LASTEXITCODE

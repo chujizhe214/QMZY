@@ -29,14 +29,15 @@ function renderWriting(){
 function workspaceWritingEditor() {
   const doc = documents[state.selectedDoc];
   const newButton = canEdit() ? `<button class="button primary" data-action="new-writing">${icon('plus')}新建稿件</button>` : '';
-  const heading = pageHeading('循证写作', '编辑保存并提交稿件，品牌运营审核通过后可创建发布工单。', newButton);
+  const heading = pageHeading('循证写作', '编辑保存并送审，运营核对依据后通过或退回。', newButton);
   if (!doc) return `${heading}<div class="card empty-state"><p>当前品牌暂无稿件。</p></div>`;
   const editable = canEdit() && ['草稿', '已退回'].includes(doc.status);
   const controls = editable
     ? '<button class="button small" data-action="save-draft">保存草稿</button><button class="button small primary" data-action="submit-review">提交审核</button>'
     : canOperate() && doc.status === '待审核'
       ? '<button class="button small primary" data-action="review-article">审核稿件</button>'
-      : canOperate() && doc.status === '已通过' ? '<button class="button small primary" data-route="distribution">前往发稿</button>' : '';
+      : canOperate() && doc.status === '已通过' && channels.length
+        ? '<button class="button small primary" data-route="distribution">前往发稿</button>' : '';
   const list = documents.map((item, index) => `<button type="button" class="document-item ${index === state.selectedDoc ? 'active' : ''}" data-action="select-doc" data-index="${index}" ${index === state.selectedDoc ? 'aria-current="true"' : ''}><strong>${esc(item.title)}</strong><small>${esc(item.status)} · ${esc(item.time)}</small></button>`).join('');
   const trail = [
     doc.createdBy && `创建人 ${doc.createdBy}`,
@@ -49,6 +50,7 @@ function workspaceWritingEditor() {
       <label class="form-label" for="editor-title">稿件标题</label><input class="input" id="editor-title" value="${esc(doc.title)}" maxlength="150" ${editable ? 'required' : 'readonly'}>
       <label class="form-label mt-16" for="editor-content">稿件正文</label><textarea class="textarea" id="editor-content" maxlength="8000" ${editable ? '' : 'readonly'}>${esc(doc.body)}</textarea>
       ${trail ? `<p class="form-help workflow-meta">${esc(trail)}</p>` : ''}
+      ${doc.agentLogId ? `<button class="button small mt-16" data-action="article-evidence" data-id="${doc.id}">查看稿件依据</button>` : ''}
       ${doc.reviewNote ? `<div class="evidence-card mt-16"><strong>审核意见</strong><p>${esc(doc.reviewNote)}</p></div>` : ''}
     </section></div>`;
 }

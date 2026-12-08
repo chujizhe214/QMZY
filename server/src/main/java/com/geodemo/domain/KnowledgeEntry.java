@@ -22,6 +22,10 @@ public class KnowledgeEntry {
     public String title;
     @Column(length = 2000)
     public String excerpt;
+    @Column(length = 500)
+    public String keywords;
+    @Column(length = 2048)
+    public String sourceUrl;
 
     protected KnowledgeEntry() { }
 

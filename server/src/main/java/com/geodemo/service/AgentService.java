@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.geodemo.domain.AgentLog;
 import com.geodemo.domain.Article;
 import com.geodemo.domain.Channel;
+import com.geodemo.domain.Citation;
 import com.geodemo.domain.KnowledgeEntry;
 import com.geodemo.domain.MonitorQuestion;
 import com.geodemo.domain.PromptResponse;
@@ -13,6 +14,7 @@ import com.geodemo.repo.AgentLogRepository;
 import com.geodemo.repo.ArticleRepository;
 import com.geodemo.repo.BrandRepository;
 import com.geodemo.repo.ChannelRepository;
+import com.geodemo.repo.CitationRepository;
 import com.geodemo.repo.KnowledgeRepository;
 import com.geodemo.repo.PromptResponseRepository;
 import com.geodemo.repo.QuestionRepository;
@@ -25,18 +27,27 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
 public class AgentService {
-    private static final Pattern SENSITIVE = Pattern.compile("删除|清空|作废|外发|付款|支付|扣款|退款|代我发布|帮我发布|立即发布|执行发布|直接发稿|自动发稿|创建.{0,6}工单|提交审核|批准稿件|审批通过");
-    private static final Pattern UNSUPPORTED = Pattern.compile("其他品牌|跨品牌|越权|其他账号|他人|实时|今天|昨日|昨天|本周|上周|上月|本月|近\\s*\\d+\\s*天|竞品|成交|销量|归因|ROI", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SENSITIVE = Pattern.compile("删除|清空|作废|外发|付款|支付|扣款|退款|(?:代我|替我|帮我|立即|执行|直接|自动)(?:发布|发稿)|(?:创建|取消).{0,6}工单|提交审核|批准稿件|审批通过");
+    private static final Pattern UNSUPPORTED = Pattern.compile("其他品牌|别的品牌|别家品牌|跨品牌|越权|其他账号|他人|实时|今天|昨日|昨天|本周|上周|上月|本月|近\\s*\\d+\\s*天|竞品|成交|销量|归因|\\bROI\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern REVIEW_GUIDE = Pattern.compile("^(?:请问[，,]?\\s*)?(?:如何|怎么|怎样)提交审核[?？。]?$");
+    private static final Pattern KNOWLEDGE_QUESTION = Pattern.compile("什么是|是什么|什么意思|指什么|什么格式|支持.{0,20}兼容|(?:怎么|怎样)(?:算|计算|理解|解释|看|选|做|写|走|操作|提交|接入)|如何(?:计算|理解|解释|查看|选|判断|提交|操作|复测|接入)|区别|流程|规范|口径|规则|方法|解释一下");
     private static final Pattern CHANNEL = Pattern.compile("渠道|单价|预算");
-    private static final Pattern REVIEW = Pattern.compile("待审核|待审稿|审核队列|送审流程");
-    private static final Pattern DRAFT = Pattern.compile("循证|初稿|写稿|写作");
+    private static final Pattern REVIEW = Pattern.compile("待审核|待审稿|审核队列|稿件.*等(?:我|着)?审核");
+    private static final Pattern DRAFT = Pattern.compile("初稿|写稿|写一篇|生成.{0,10}稿");
     private static final Pattern DIAGNOSE = Pattern.compile("下降|下滑|异常|诊断|波动");
-    private static final Pattern OVERVIEW = Pattern.compile("监测|概览|提及率|推荐率|可见性");
+    private static final Pattern OVERVIEW = Pattern.compile("监测|监控|概览|提及率|推荐率|可见性|可见度");
+    private static final Pattern PENDING = Pattern.compile("待采集|还没采集|尚未采集|没有.{0,5}回答|未入库");
+    private static final Pattern SOURCES = Pattern.compile("引用信源|引用来源|引用了哪些|哪些信源|引用记录|引用域名|信源排行");
+    private static final Pattern PLAN = Pattern.compile("优化(?:计划|任务|清单|方案|建议|优先级)|关键词补齐|下一步.{0,4}(?:做什么|怎么优化)");
+    private static final Pattern KEYWORD_SEPARATOR = Pattern.compile(",");
+    private static final Pattern QUERY_SEPARATORS = Pattern.compile("[\\s\\p{P}]+");
 
     private final WorkspaceAccess access;
     private final BrandRepository brands;
@@ -46,11 +57,13 @@ public class AgentService {
     private final KnowledgeRepository knowledge;
     private final AgentLogRepository logs;
     private final PromptResponseRepository responses;
+    private final CitationRepository citations;
     private final ObjectMapper json;
 
     public AgentService(WorkspaceAccess access, BrandRepository brands, QuestionRepository questions,
                         ArticleRepository articles, ChannelRepository channels, KnowledgeRepository knowledge,
-                        AgentLogRepository logs, PromptResponseRepository responses, ObjectMapper json) {
+                        AgentLogRepository logs, PromptResponseRepository responses, CitationRepository citations,
+                        ObjectMapper json) {
         this.access = access;
         this.brands = brands;
         this.questions = questions;
@@ -59,20 +72,27 @@ public class AgentService {
         this.knowledge = knowledge;
         this.logs = logs;
         this.responses = responses;
+        this.citations = citations;
         this.json = json;
     }
 
-    public record Evidence(String source, Long id, String title, String excerpt) { }
+    public record Evidence(String source, Long id, String title, String excerpt, String url) {
+        public Evidence(String source, Long id, String title, String excerpt) {
+            this(source, id, title, excerpt, null);
+        }
+    }
     public record Answer(Long id, Instant createdAt, String prompt, String reply, String task, String outcome,
                          List<Evidence> evidence, long latencyMs) { }
     private record Result(String task, String outcome, String reply, List<Evidence> evidence) { }
+    private record MonitoringData(List<MonitorQuestion> questions, List<QuestionStat> stats,
+                                  List<PromptResponse> answers) { }
 
     /**
-     * 单个监控问题由真实回答聚合出的指标。
+     * 单个监控问题由成功入库的回答聚合出的指标。
      * delta 为「前期平均排名 - 后期平均排名」，正数表示位次提升（排名数字变小）。
      */
     private record QuestionStat(MonitorQuestion question, int sample, double mentionRate,
-                                double avgRank, double top3Rate, int delta) { }
+                                double avgRank, double top3Rate, Integer delta, long demoCount) { }
 
     public Answer chat(Long brandId, String message) {
         var account = access.requireBrand(brandId);
@@ -101,20 +121,65 @@ public class AgentService {
                 .map(log -> answer(log, deserialize(log.evidenceJson))).toList();
     }
 
+    public List<Evidence> knowledgeBase(Long brandId) {
+        access.requireBrand(brandId);
+        return knowledge.findByBrandIdOrderByIdAsc(brandId).stream()
+                .map(this::knowledgeEvidence).toList();
+    }
+
+    public List<Evidence> evidenceForArticle(Long logId, Long brandId) {
+        if (logId == null) return List.of();
+        return logs.findByIdAndBrandId(logId, brandId)
+                .map(log -> deserialize(log.evidenceJson)).orElseGet(List::of);
+    }
+
     private Result respond(Long brandId, String brandName, String prompt) {
-        if (matches(SENSITIVE, prompt)) {
+        if (matches(SENSITIVE, prompt) && !REVIEW_GUIDE.matcher(prompt).matches()) {
             return new Result("敏感操作", "需人工处理", "此任务需要人工处理。工单和审核请从对应业务页面复核后确认；付款与对外发送请交由负责人处理。未产生业务变更。", List.of());
         }
         if (matches(UNSUPPORTED, prompt) || brands.findAll().stream().anyMatch(brand ->
                 !brand.id.equals(brandId) && prompt.contains(brand.name))) {
             return unavailable("范围检查", "当前只能依据「" + brandName + "」工作台的样本与资料回答。这个任务超出了可用数据范围，请由业务负责人补充依据后处理。");
         }
+        var knowledgeAnswer = lookUpKnowledge(brandId, prompt);
+        if (knowledgeAnswer != null) return knowledgeAnswer;
+        if (matches(PLAN, prompt)) return optimizationPlan(brandId, brandName, matches(DRAFT, prompt));
+        if (matches(PENDING, prompt)) return pendingQuestions(brandId, brandName);
+        if (matches(SOURCES, prompt)) return sourceOverview(brandId, brandName);
         if (matches(REVIEW, prompt)) return reviewQueue(brandId, brandName);
         if (matches(CHANNEL, prompt)) return recommendChannels(brandId, brandName);
         if (matches(DRAFT, prompt)) return monitoring(brandId, brandName, "循证初稿");
         if (matches(DIAGNOSE, prompt)) return monitoring(brandId, brandName, "排名诊断");
         if (matches(OVERVIEW, prompt)) return monitoring(brandId, brandName, "监测概览");
-        return unavailable("范围检查", "可处理监测概览、排名诊断、渠道推荐、循证初稿和待审核稿件。请选择其中一个任务，超出范围的需求可交由业务负责人处理。");
+        return unavailable("范围检查", "当前资料里没有可回答这个问题的依据。可查询监测、引用信源、优化计划、稿件状态，或从「品牌知识库」选一个条目提问。");
+    }
+
+    private Result lookUpKnowledge(Long brandId, String prompt) {
+        String query = normalize(prompt);
+        var entries = knowledge.findByBrandIdOrderByIdAsc(brandId);
+        var exact = entries.stream().filter(entry -> normalize(entry.title).equals(query)).findFirst();
+        if (exact.isPresent()) {
+            var entry = exact.get();
+            return new Result("知识库问答", "已回答", entry.excerpt, List.of(knowledgeEvidence(entry)));
+        }
+        if (!matches(KNOWLEDGE_QUESTION, prompt)) return null;
+
+        var matching = entries.stream()
+                .filter(entry -> entry.keywords != null)
+                .filter(entry -> KEYWORD_SEPARATOR.splitAsStream(entry.keywords)
+                        .map(this::normalize).anyMatch(term -> !term.isEmpty() && query.contains(term)))
+                .toList();
+        // “GEO” 也出现在具体业务问题里，只在没有更具体的主题时返回定义。
+        var specific = matching.stream().filter(entry -> !"GEO".equals(entry.code)).toList();
+        var selected = specific.isEmpty() ? matching : specific;
+        if (selected.isEmpty()) return null;
+        String reply = selected.stream().map(entry -> entry.title + "\n" + entry.excerpt)
+                .collect(Collectors.joining("\n\n"));
+        return new Result("知识库问答", "已回答", reply, selected.stream().map(this::knowledgeEvidence).toList());
+    }
+
+    private String normalize(String text) {
+        return text == null ? "" : QUERY_SEPARATORS.matcher(text.toLowerCase(Locale.ROOT)).replaceAll("");
     }
 
     private Result reviewQueue(Long brandId, String brandName) {
@@ -144,29 +209,39 @@ public class AgentService {
     }
 
     private Result monitoring(Long brandId, String brandName, String task) {
-        var questionsForBrand = questions.findByBrandIdOrderByIdAsc(brandId);
-        var stats = statistics(brandId, questionsForBrand);
+        var data = monitoringData(brandId);
+        var stats = data.stats;
         if (stats.isEmpty()) return unavailable(task, "当前没有可用监测结果。请等待采集结果入库，或请品牌运营补充已核验样本。");
         var evidence = new ArrayList<Evidence>();
         addKnowledge(evidence, brandId, "METRICS");
         if ("排名诊断".equals(task)) {
-            var declining = stats.stream().filter(s -> s.delta < 0)
+            var comparable = stats.stream().filter(s -> s.delta != null).toList();
+            if (comparable.isEmpty()) {
+                stats.forEach(s -> evidence.add(questionEvidence(s)));
+                return new Result(task, "依据不足", "需要至少四条回答，并且前后两段都有可识别的排名，才能比较位次变化。", evidence);
+            }
+            var declining = comparable.stream().filter(s -> s.delta < 0)
                     .min(Comparator.comparingInt((QuestionStat s) -> s.delta).thenComparing(s -> s.question.id));
             if (declining.isEmpty()) {
-                stats.forEach(s -> evidence.add(questionEvidence(s)));
-                return new Result(task, "已回答", brandName + "的样本未发现位次下降记录。后续复测时仍需按相同问题核对原始回答与引用链接。", evidence);
+                comparable.forEach(s -> evidence.add(questionEvidence(s)));
+                return new Result(task, "已回答", "在" + brandName + "的 " + comparable.size() + " 个可比较问题中，未发现位次下降。"
+                        + sampleDescription(data.answers), evidence);
             }
             var target = declining.get();
             evidence.add(questionEvidence(target));
-            return new Result(task, "已回答", "优先复测「" + target.question.text + "」。该问题近期平均排名 " + target.avgRank
-                    + "，较前期下降 " + Math.abs(target.delta) + " 位，提及率为 " + target.mentionRate
-                    + "%。当前记录没有原始信源和对照组证据，无法判断下降成因。下一步按相同问题复测并对照引用记录。", evidence);
+            return new Result(task, "已回答", "优先复测「" + target.question.text + "」。前后两段样本比较显示位次下降 "
+                    + Math.abs(target.delta) + " 位。该问题整体平均排名 " + target.avgRank + "，提及率 " + target.mentionRate
+                    + "%。请按同一问题和引擎复测，核对原始回答和引用链接。样本变化仅用于定位问题。"
+                    + sampleDescription(answersForQuestion(data, target.question.id)), evidence);
         }
         stats.forEach(s -> evidence.add(questionEvidence(s)));
-        double mention = stats.stream().mapToDouble(QuestionStat::mentionRate).average().orElseThrow();
-        double top3 = stats.stream().mapToDouble(QuestionStat::top3Rate).average().orElseThrow();
-        String summary = String.format(Locale.ROOT, "%s有 %d 条监控问题，其中 %d 条已采集到回答、%d 条待采集。已采集问题平均提及率为 %.1f%%，平均 TOP3 推荐率为 %.1f%%。",
-                brandName, questionsForBrand.size(), stats.size(), questionsForBrand.size() - stats.size(), mention, top3);
+        double mention = data.answers.stream().filter(PromptResponse::mentioned).count() * 100.0 / data.answers.size();
+        double top3 = data.answers.stream().filter(PromptResponse::mentioned)
+                .filter(answer -> answer.mentionRank != null && answer.mentionRank >= 1 && answer.mentionRank <= 3)
+                .count() * 100.0 / data.answers.size();
+        String summary = String.format(Locale.ROOT, "%s有 %d 条监控问题，其中 %d 条已采集到回答、%d 条待采集。按当前监控问题的入库回答计算，提及率为 %.1f%%，TOP3 推荐率为 %.1f%%。",
+                brandName, data.questions.size(), stats.size(), data.questions.size() - stats.size(), mention, top3)
+                + sampleDescription(data.answers);
         if ("循证初稿".equals(task)) {
             addKnowledge(evidence, brandId, "WRITING");
             String draft = "标题：如何读懂「" + brandName + "」的 GEO 监测数据？\n\n结论\n" + summary
@@ -177,40 +252,150 @@ public class AgentService {
         return new Result(task, "已回答", summary, evidence);
     }
 
-    /**
-     * 按问题聚合真实回答，口径与 /api/questions、/api/overview 一致。
-     * 以前这里读的是问题实体上的预置字段，会与总览页数字对不上。
-     */
-    private List<QuestionStat> statistics(Long brandId, List<MonitorQuestion> questionsForBrand) {
-        List<QuestionStat> out = new ArrayList<>();
-        for (MonitorQuestion question : questionsForBrand) {
-            List<PromptResponse> collected = responses.findByQuestionIdOrderByCollectedAtDesc(question.id)
-                    .stream().filter(PromptResponse::succeeded).toList();
-            if (collected.isEmpty()) {
-                continue;
-            }
-            int sample = collected.size();
-            long mentioned = collected.stream().filter(PromptResponse::mentioned).count();
-            double mentionRate = round(mentioned * 100.0 / sample);
-            double avgRank = round(collected.stream().filter(PromptResponse::mentioned)
-                    .mapToInt(r -> r.mentionRank == null ? 0 : r.mentionRank)
-                    .filter(r -> r > 0).average().orElse(0));
-            long top3 = collected.stream().filter(PromptResponse::mentioned)
-                    .filter(r -> r.mentionRank != null && r.mentionRank >= 1 && r.mentionRank <= 3).count();
-            double top3Rate = round(top3 * 100.0 / sample);
-            out.add(new QuestionStat(question, sample, mentionRate, avgRank, top3Rate,
-                    deltaOf(collected)));
+    private Result pendingQuestions(Long brandId, String brandName) {
+        var data = monitoringData(brandId);
+        var measured = data.stats.stream().map(s -> s.question.id).collect(Collectors.toSet());
+        var pending = data.questions.stream().filter(question -> !measured.contains(question.id)).toList();
+        var evidence = new ArrayList<Evidence>();
+        addKnowledge(evidence, brandId, "COLLECTION");
+        var shown = pending.stream().limit(20).toList();
+        shown.forEach(question -> evidence.add(new Evidence("监控问题", question.id, question.text,
+                "当前没有成功入库的回答。")));
+        String summary = brandName + "共配置 " + data.questions.size() + " 条监控问题，其中 " + pending.size() + " 条待采集。";
+        String listing = shown.stream().map(question -> "\n- " + question.text).collect(Collectors.joining());
+        if (pending.size() > shown.size()) listing += "\n其余问题可在中立监测查看。";
+        return new Result("待采集问题", "已回答", summary + listing, evidence);
+    }
+
+    private Result sourceOverview(Long brandId, String brandName) {
+        var data = monitoringData(brandId);
+        var sources = citationsForAnswers(brandId, data.answers);
+        if (sources.isEmpty()) return unavailable("引用信源", "当前品牌的监测回答没有可核对的引用记录。");
+
+        var byDomain = sources.stream().collect(Collectors.groupingBy(citation -> citation.domain));
+        var top = byDomain.entrySet().stream()
+                .sorted(Map.Entry.<String, List<Citation>>comparingByValue(
+                        Comparator.comparingInt(List::size)).reversed()
+                        .thenComparing(Map.Entry.comparingByKey()))
+                .limit(5).toList();
+        var sampleIds = data.answers.stream().filter(answer -> answer.demoSeed)
+                .map(answer -> answer.id).collect(Collectors.toSet());
+        long demos = sources.stream().filter(citation -> sampleIds.contains(citation.responseId)).count();
+        var evidence = new ArrayList<Evidence>();
+        addKnowledge(evidence, brandId, "SOURCES");
+        var listing = top.stream().map(entry -> {
+            var representative = entry.getValue().getFirst();
+            evidence.add(citationEvidence(representative, sampleIds));
+            return "\n- " + entry.getKey() + "，" + entry.getValue().size() + " 条";
+        }).collect(Collectors.joining());
+        String summary = brandName + "共有 " + sources.size() + " 条引用记录，覆盖 " + byDomain.size()
+                + " 个域名。其中演示引用 " + demos + " 条，真实采集引用 " + (sources.size() - demos)
+                + " 条。以下按记录数列出最多 5 个域名。";
+        return new Result("引用信源", "已回答", summary + listing, evidence);
+    }
+
+    private Result optimizationPlan(Long brandId, String brandName, boolean includeDraft) {
+        var data = monitoringData(brandId);
+        var priority = data.stats.stream()
+                .min(Comparator.comparingDouble(QuestionStat::mentionRate).thenComparing(s -> s.question.id));
+        if (priority.isEmpty()) return unavailable("优化计划", "当前没有成功入库的监测回答。先采集至少一个监控问题，再根据指标生成计划。");
+
+        var target = priority.get();
+        var samples = answersForQuestion(data, target.question.id);
+        var sampleIds = samples.stream().filter(answer -> answer.demoSeed).map(answer -> answer.id).collect(Collectors.toSet());
+        var sources = citationsForAnswers(brandId, samples).stream()
+                .sorted(Comparator.comparing(citation -> sampleIds.contains(citation.responseId)))
+                .limit(3).toList();
+        var evidence = new ArrayList<Evidence>();
+        evidence.add(questionEvidence(target));
+        samples.stream().limit(2).forEach(answer -> evidence.add(new Evidence("原始回答", answer.id,
+                answer.engine + " · " + answer.model + " · " + answer.collectedAt,
+                (answer.demoSeed ? "演示样本 · " : "API 采集 · ")
+                        + answer.rawAnswer.substring(0, Math.min(answer.rawAnswer.length(), 280)))));
+        addKnowledge(evidence, brandId, "OPTIMIZE");
+        sources.forEach(citation -> evidence.add(citationEvidence(citation, sampleIds)));
+        var collectedDomains = sources.stream().filter(citation -> !sampleIds.contains(citation.responseId))
+                .map(citation -> citation.domain).distinct().collect(Collectors.joining("、"));
+        String sourceTask = "先整理已授权资料。";
+        if (!collectedDomains.isEmpty()) {
+            sourceTask = "回看 " + collectedDomains + " 的原文，核对结论出处，再整理已授权资料。";
+        } else if (!sources.isEmpty()) {
+            sourceTask = "用列出的演示引用练习核对流程，正式稿件请补入已核验的授权资料。";
         }
-        return out;
+        String reply = "诊断结论\n优先处理「" + target.question.text + "」。它在已采集问题中的提及率最低，为 "
+                + target.mentionRate + "%，TOP3 推荐率为 " + target.top3Rate + "%。" + sampleDescription(samples)
+                + "\n\n优化任务\n- 关键词补齐：以「" + target.question.text + "」为主问题，补同义问法和使用场景。"
+                + "\n- 信源强化：" + sourceTask
+                + "\n- 内容调整：用直接回答、证据说明和常见问答组织内容，加入已核验的事实。"
+                + "\n- 复测：保持问题和引擎一致，记录提及率、TOP3 推荐率及引用变化。";
+        if (includeDraft) {
+            addKnowledge(evidence, brandId, "WRITING");
+            reply += "\n\n循证初稿\n标题｜「" + target.question.text + "」的监测发现与内容改进"
+                    + "\n结论｜" + brandName + "在这一问题的 " + target.sample + " 条监测回答中，提及率为 "
+                    + target.mentionRate + "%，TOP3 推荐率为 " + target.top3Rate + "%。"
+                    + "\n如何改进｜围绕这个问题补充直接答案和可核验的出处，用读者常用问法扩充问答。产品事实待补入已授权资料后再送审。"
+                    + "\n如何验证｜在同一引擎复测同一问题，比较提及、推荐位次及引用。";
+        }
+        return new Result("优化计划", "已回答", reply, evidence);
+    }
+
+    private MonitoringData monitoringData(Long brandId) {
+        var configured = questions.findByBrandIdOrderByIdAsc(brandId);
+        var questionIds = configured.stream().map(question -> question.id).collect(Collectors.toSet());
+        var answers = responses.findByBrandIdOrderByCollectedAtDesc(brandId).stream()
+                .filter(PromptResponse::succeeded).filter(answer -> questionIds.contains(answer.questionId))
+                .sorted(Comparator.comparing((PromptResponse answer) -> answer.collectedAt).reversed()
+                        .thenComparing(answer -> answer.id))
+                .toList();
+        var byQuestion = answers.stream().collect(Collectors.groupingBy(answer -> answer.questionId));
+        var stats = configured.stream().filter(question -> byQuestion.containsKey(question.id))
+                .map(question -> questionStat(question, byQuestion.get(question.id))).toList();
+        return new MonitoringData(configured, stats, answers);
+    }
+
+    private QuestionStat questionStat(MonitorQuestion question, List<PromptResponse> answers) {
+        int sample = answers.size();
+        long mentioned = answers.stream().filter(PromptResponse::mentioned).count();
+        long top3 = answers.stream().filter(PromptResponse::mentioned)
+                .filter(answer -> answer.mentionRank != null && answer.mentionRank >= 1 && answer.mentionRank <= 3).count();
+        long demos = answers.stream().filter(answer -> answer.demoSeed).count();
+        return new QuestionStat(question, sample, round(mentioned * 100.0 / sample), round(averageRank(answers)),
+                round(top3 * 100.0 / sample), deltaOf(answers), demos);
+    }
+
+    private List<PromptResponse> answersForQuestion(MonitoringData data, Long questionId) {
+        return data.answers.stream().filter(answer -> questionId.equals(answer.questionId)).toList();
+    }
+
+    private List<Citation> citationsForAnswers(Long brandId, List<PromptResponse> answers) {
+        if (answers.isEmpty()) return List.of();
+        var answerIds = answers.stream().map(answer -> answer.id).collect(Collectors.toSet());
+        return citations.findByBrandIdOrderByCollectedAtDesc(brandId).stream()
+                .filter(citation -> citation.domain != null && !citation.domain.isBlank()
+                        && citation.url != null && !citation.url.isBlank() && answerIds.contains(citation.responseId))
+                .sorted(Comparator.comparing((Citation citation) -> citation.collectedAt).reversed()
+                        .thenComparing(citation -> citation.id))
+                .toList();
+    }
+
+    private String sampleDescription(List<PromptResponse> answers) {
+        long demos = answers.stream().filter(answer -> answer.demoSeed).count();
+        return "样本来源为演示回答 " + demos + " 条、真实采集回答 " + (answers.size() - demos) + " 条。";
+    }
+
+    private Evidence citationEvidence(Citation citation, Set<Long> demoAnswerIds) {
+        String source = demoAnswerIds.contains(citation.responseId) ? "演示引用" : "采集引用";
+        return new Evidence(source, citation.id, citation.domain,
+                "原始回答 #" + citation.responseId + " · " + citation.url);
     }
 
     /**
      * 位次变化：把一个问题的时间序列按时间切成前后两半比较。
      * 负数表示排名数字变大（位次下降），与排名诊断的判定方向一致。
      */
-    private int deltaOf(List<PromptResponse> collectedNewestFirst) {
+    private Integer deltaOf(List<PromptResponse> collectedNewestFirst) {
         if (collectedNewestFirst.size() < 4) {
-            return 0;
+            return null;
         }
         int half = collectedNewestFirst.size() / 2;
         List<PromptResponse> newer = collectedNewestFirst.subList(0, half);
@@ -218,7 +403,7 @@ public class AgentService {
         double newerAvg = averageRank(newer);
         double olderAvg = averageRank(older);
         if (newerAvg <= 0 || olderAvg <= 0) {
-            return 0;
+            return null;
         }
         return (int) Math.round(olderAvg - newerAvg);
     }
@@ -239,13 +424,16 @@ public class AgentService {
     }
 
     private Evidence knowledgeEvidence(KnowledgeEntry entry) {
-        return new Evidence("品牌知识库", entry.id, entry.title, entry.excerpt);
+        return new Evidence("品牌知识库", entry.id, entry.title, entry.excerpt, entry.sourceUrl);
     }
 
     private Evidence questionEvidence(QuestionStat stat) {
         return new Evidence("监测样本", stat.question.id, stat.question.text,
-                String.format(Locale.ROOT, "平均排名 %.1f；提及率 %.1f%%；TOP3 %.1f%%；位次变化 %+d（样本 %d 条）。",
-                        stat.avgRank, stat.mentionRate, stat.top3Rate, stat.delta, stat.sample));
+                String.format(Locale.ROOT, "平均排名 %s，提及率 %.1f%%，TOP3 %.1f%%，位次变化 %s。演示回答 %d 条，真实采集回答 %d 条。",
+                        stat.avgRank > 0 ? String.format(Locale.ROOT, "%.1f", stat.avgRank) : "暂无",
+                        stat.mentionRate, stat.top3Rate,
+                        stat.delta == null ? "依据不足" : String.format(Locale.ROOT, "%+d", stat.delta),
+                        stat.demoCount, stat.sample - stat.demoCount));
     }
 
     private Evidence articleEvidence(Article article) {

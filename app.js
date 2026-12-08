@@ -84,7 +84,8 @@ case 'save-monitor': {
     case 'refresh-topics':toast('已根据最新行业提问刷新机会评分');break;
     case 'refresh-overview':apiRefreshOverview();break;
     case 'refresh-sources':apiRefreshSources();break;
-    case 'collect':apiRunCollect();break;
+    case 'collect':apiAction(el, () => apiRunCollect(Number(el.dataset.id) || undefined));break;
+    case 'collected-responses':apiAction(el, () => showCollectedResponses(Number(el.dataset.id)));break;
     case 'engine-settings':apiOpenEngineKeys();break;
     case 'save-engine-key':apiSaveEngineKey(el.dataset.engine);break;
     case 'verify-engine':apiVerifyEngine(el.dataset.engine);break;
@@ -149,7 +150,22 @@ case 'order-detail':
     case 'attribution-detail':showAttributionDetail(Number(el.dataset.index||0));break;
     case 'import-content':simpleModal('导入自有文章','支持批量导入官网与自有文章链接，导入后将自动追踪 AI 收录率与引用次数。');break;
     case 'agent-send':sendAgent();break;
-    case 'agent-prompt':sendAgent(el.dataset.prompt);break;
+    case 'agent-prompt':closeModal();sendAgent(el.dataset.prompt);break;
+    case 'agent-use-draft':apiAction(el, () => apiCreateArticle(undefined, Number(el.dataset.id)));break;
+    case 'article-evidence': apiAction(el, async () => {
+      const brandId = apiBrandId();
+      const evidence = await apiCall(`/api/articles/${Number(el.dataset.id)}/evidence?brandId=${brandId}`);
+      if (state.route === 'writing' && apiBrandId() === brandId) {
+        openModal('稿件依据', '保存草稿时关联的监测记录和知识条目',
+          evidence.length ? renderAgentEvidence(evidence) : '<p>暂无关联依据。</p>',
+          '<button class="button" data-action="close-modal">关闭</button>', true);
+      }
+    }); break;
+    case 'agent-knowledge': apiAction(el, async () => {
+      const brandId = apiBrandId();
+      const entries = await apiCall(`/api/agent/knowledge?brandId=${brandId}`);
+      if (state.route === 'agent' && apiBrandId() === brandId) showAgentKnowledge(entries);
+    }); break;
     case 'agent-history': apiAction(el, async () => showAgentHistory(await apiCall(`/api/agent/history?brandId=${apiBrandId()}`))); break;
     case 'agent-attachment':toast('可添加品牌资料或参考文档（原型演示）');break;
     case 'agent-data':{const input=document.getElementById('agent-input');if(input){input.value='基于近 30 天监测数据，';input.focus()}break}
