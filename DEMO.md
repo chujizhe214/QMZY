@@ -79,7 +79,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\db\restore-demo-db.ps1
 | 角色 | 账号 | 密码 | 可见品牌 | 能做什么 |
 | --- | --- | --- | --- | --- |
 | 内容编辑 | `editor` | `GeoEditor2026!` | 仅澄光生物 | 建稿、编辑、送审；**看不到**发稿与工单入口 |
-| 品牌运营 | `operator` | `GeoOperator2026!` | 澄光生物 + 星野科技 | 配置监控、审核稿件、发稿工单、引擎密钥 |
+| 品牌运营 | `operator` | `GeoOperator2026!` | 澄光生物 + 薇诺娜 | 配置监控、审核稿件、发稿工单、引擎密钥 |
 
 权限是**后端强制**的，不是前端藏按钮：编辑账号直接请求 `/api/orders` 会返回
 `403`，请求非授权品牌的数据同样 `403`。

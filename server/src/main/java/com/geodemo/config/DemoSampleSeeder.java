@@ -32,11 +32,24 @@ import java.util.Map;
  *
  * 只有在显式开启 geodemo.demo-samples 且该品牌还没有任何回答记录时才写入，
  * 不会覆盖或污染真实采集回来的数据。
+ *
+ * 另一个硬约束：**只为真正配置了密钥的引擎生成样本**。没绑定的引擎一律不出现，
+ * 否则就会出现「没接入豆包，却有一条豆包的回答」这种说不通的数据。
  */
 @Component
 @Order(20)
 @ConditionalOnProperty(name = "geodemo.demo-samples", havingValue = "true")
 public class DemoSampleSeeder implements CommandLineRunner {
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(DemoSampleSeeder.class);
+
+    /** 各引擎在样本里的提及基准与 TOP3 基准，没有列出的引擎走默认值 */
+    private static final Map<String, double[]> RATES = Map.of(
+            "doubao", new double[]{0.78, 0.42},
+            "deepseek", new double[]{0.66, 0.31},
+            "qwen", new double[]{0.71, 0.36}
+    );
+    private static final double[] DEFAULT_RATES = {0.70, 0.35};
 
     /** 每个引擎每天采集一条，覆盖最近这些天，够画出趋势 */
     private static final int DAYS = 12;
@@ -45,13 +58,18 @@ public class DemoSampleSeeder implements CommandLineRunner {
     private final QuestionRepository questions;
     private final PromptResponseRepository responses;
     private final CitationRepository citations;
+    private final EngineProperties engineProperties;
+    private final EngineKeyStore engineKeys;
 
     public DemoSampleSeeder(BrandRepository brands, QuestionRepository questions,
-                            PromptResponseRepository responses, CitationRepository citations) {
+                            PromptResponseRepository responses, CitationRepository citations,
+                            EngineProperties engineProperties, EngineKeyStore engineKeys) {
         this.brands = brands;
         this.questions = questions;
         this.responses = responses;
         this.citations = citations;
+        this.engineProperties = engineProperties;
+        this.engineKeys = engineKeys;
     }
 
     @Override
@@ -76,8 +94,28 @@ public class DemoSampleSeeder implements CommandLineRunner {
         brands.save(new Brand("澜汐 LANXI", "功效护肤", "澜", "#fde8e8", "#b3261e", 96, 1204));
     }
 
-    private void seedBrand(Brand brand) {
-        // 已经有任何回答记录（真实采集或之前的种子）就不再写入
+    /**
+     * 只认真正可用的引擎：配置文件里的 api-key 或本机密钥文件里存在 key，且引擎本身 enabled。
+     * 这样样本出现的引擎名，一定和「引擎接入配置」里显示的已接入状态一致。
+     */
+    private List<EngineSeed> configuredEngines() {
+        List<EngineSeed> out = new ArrayList<>();
+        if (engineProperties.getEngines() == null) {
+            return out;
+        }
+        engineProperties.getEngines().forEach((id, engine) -> {
+            EngineProperties.Engine resolved = engineKeys.apply(id, engine);
+            if (resolved == null || !resolved.usable()) {
+                return;
+            }
+            double[] rates = RATES.getOrDefault(id, DEFAULT_RATES);
+            out.add(new EngineSeed(resolved.getName() == null ? id : resolved.getName(),
+                    resolved.getModel(), rates[0], rates[1]));
+        });
+        return out;
+    }
+
+    private void seedBrand(Brand brand) {        // 已经有任何回答记录（真实采集或之前的种子）就不再写入
         if (!responses.findTop200ByBrandIdOrderByCollectedAtDesc(brand.id).isEmpty()) {
             return;
         }
@@ -87,11 +125,11 @@ public class DemoSampleSeeder implements CommandLineRunner {
         }
 
         List<String> aliases = aliasesOf(brand);
-        List<EngineSeed> engines = List.of(
-                new EngineSeed("豆包", "doubao-seed", 0.78, 0.42),
-                new EngineSeed("DeepSeek", "deepseek-chat", 0.66, 0.31),
-                new EngineSeed("通义千问", "qwen-plus", 0.71, 0.36)
-        );
+        List<EngineSeed> engines = configuredEngines();
+        if (engines.isEmpty()) {
+            log.warn("没有已配置密钥的引擎，跳过「{}」的演示样本（未接入的引擎不应产生回答）", brand.name);
+            return;
+        }
 
         // 固定种子，保证每次重建演示库得到一样的分布，方便复现与答辩
         java.util.Random random = new java.util.Random(20261208L);

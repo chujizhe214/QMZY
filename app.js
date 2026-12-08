@@ -22,6 +22,7 @@ function navigate(route) {
   closeModal();
   closeSidebar();
   render();
+  if (route === 'workspaces' && API.online) apiLoadBrandStats();
   window.scrollTo({top:0,behavior:'smooth'});
   history.replaceState(null, '', `#${route}`);
 }
@@ -157,7 +158,8 @@ case 'order-detail':
     case 'product-detail':simpleModal('商品卡位格局','可查看该商品在不同 AI 引擎、终端和监控问题下的卡位、同榜竞品与原始商品卡快照。');break;
     case 'start-diagnosis':startDiagnosis();break;
     case 'subscribe-monitor':closeModal();navigate('monitoring');toast('已创建持续监测配置，请确认监控问题');break;
-    case 'add-workspace':simpleModal('添加品牌工作台','填写品牌、行业与竞品信息即可创建独立数据空间，并与当前账号共享积分钱包。');break;
+    case 'add-workspace':showAddWorkspace();break;
+    case 'create-brand':apiCreateBrand(el);break;
 case 'enter-workspace': {
       const brand = brands.find(item => item.name === el.dataset.name);
       if (brand && API.online) apiAction(el, async () => { await apiOpenBrand(brand); navigate('overview'); });
@@ -188,6 +190,7 @@ document.addEventListener('change',event=>{
   if(el.dataset.change==='date'){state.date=el.value;render();toast(`统计周期已切换为${el.value}`)}
   if(el.dataset.change==='channel'){const id=Number(el.dataset.id);el.checked?state.selectedChannels.add(id):state.selectedChannels.delete(id);document.getElementById('cart-container').innerHTML=cartTemplate()}
   if(el.dataset.change==='channel-type'){state.channelType=el.value;filterChannels()}
+  if(el.dataset.change==='confirm-gate'){const submit=document.getElementById(el.dataset.target);if(submit)submit.disabled=!el.checked}
 });
 document.addEventListener('input',event=>{
   const el=event.target;

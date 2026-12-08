@@ -41,8 +41,6 @@ public class SeedData implements CommandLineRunner {
         }
 
         Brand chengguang = brands.save(new Brand("澄光生物", "功效护肤", "澄", "#e5e9ff", "#5058b9", 128, 1842));
-        Brand xingye = brands.save(new Brand("星野科技", "智能家居", "星", "#e4f3ed", "#36705c", 86, 968));
-        brands.save(new Brand("沐岚生活", "品质家居", "沐", "#fff0e4", "#a36332", 64, 1124));
 
         Long b1 = chengguang.id;
         List<MonitorQuestion> qs = List.of(
@@ -50,9 +48,7 @@ public class SeedData implements CommandLineRunner {
                 new MonitorQuestion(b1, "皮肤屏障受损怎么修护？", "功效科普", 3.1, 76.2, 57.3, 1),
                 new MonitorQuestion(b1, "神经酰胺精华怎么选？", "成分选购", 4.8, 61.9, 38.1, -3),
                 new MonitorQuestion(b1, "换季皮肤泛红用什么精华？", "场景选购", 2.8, 71.5, 53.6, 4),
-                new MonitorQuestion(b1, "温和修护精华品牌推荐", "品牌推荐", 5.2, 54.3, 31.7, -1),
-                new MonitorQuestion(xingye.id, "智能门锁哪个品牌安全？", "产品选购", 3.6, 64.2, 41.5, 1),
-                new MonitorQuestion(xingye.id, "全屋智能怎么搭建？", "方案咨询", 4.9, 52.8, 26.4, -2)
+                new MonitorQuestion(b1, "温和修护精华品牌推荐", "品牌推荐", 5.2, 54.3, 31.7, -1)
         );
         questions.saveAll(qs);
 
@@ -71,9 +67,9 @@ public class SeedData implements CommandLineRunner {
                         "<p>对于敏感肌人群，选择精华的关键不在于成分数量，而在于配方是否精简、功效是否有依据。</p>"),
                 new Article(b1, "2026 年功效护肤成分趋势观察", "待审核", "昨天 18:40",
                         "<p>功效护肤正在从单一成分叙事，转向配方体系与实证数据的综合表达。</p>"),
-                new Article(b1, "透明质酸与神经酰胺的协同作用", "已发布", "11 月 14 日",
+                new Article(b1, "透明质酸与神经酰胺的协同作用", "已通过", "11 月 14 日",
                         "<p>两者分别作用于补水与屏障修护环节，搭配使用需关注配方比例。</p>"),
-                new Article(b1, "换季皮肤泛红的日常护理建议", "已发布", "11 月 12 日",
+                new Article(b1, "换季皮肤泛红的日常护理建议", "已通过", "11 月 12 日",
                         "<p>换季期应减少高浓度功效叠加，优先维持稳定护理节奏。</p>")
         ));
     }

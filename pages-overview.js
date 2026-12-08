@@ -28,6 +28,8 @@ function workspaceOverview() {
   const metricMap = {};
   (o.metrics || []).forEach(item => { metricMap[item.key] = item; });
   const sample = Number(o.sampleSize) || 0;
+  const seedSample = Number(o.seedSample) || 0;
+  const realSample = Number(o.realSample) || 0;
   const hasData = !!o.hasRealData;
   const points = (o.trendPoints || []).map(p => Number(p.mentionRate));
   const spark = points.length >= 2 ? points : null;
@@ -96,7 +98,11 @@ ${metricCard('口碑健康度', valueOf('health'), '分', deltaOf('health'), 'he
   const loop = [['monitoring', '01', '中立监测', '排名 · 口碑 · 引用源'], ['insights', '02', '洞察分析', '诊断 · 话题 · 竞品'], ['writing', '03', '循证写作', '事实可核验的稿件'], ['distribution', '04', '精准发稿', '高采信渠道分发'], ['attribution', '05', '效果归因', '引用回流 · ROI 复盘']];
   const loopCard = `<article class="card"><div class="card-header"><div><h2 class="card-title">GEO 优化闭环</h2><p class="card-subtitle">从数据发现问题，以效果验证每一次优化</p></div><span class="status-pill ${sample ? 'success' : ''}"><i></i>${sample ? '运行正常' : '待采集'}</span></div><div class="loop-strip">${loop.filter(x => routeAllowed(x[0])).map(x => `<button class="loop-step" data-route="${x[0]}"><span class="loop-number">${x[1]}</span><strong>${x[2]}</strong><small>${x[3]}</small></button>`).join('')}</div></article>`;
 
-  const note = `<div class="demo-note mt-16">${icon('info')}本页指标由真实采集的回答聚合得出，样本 ${sample} 条。${o.hasComparison ? '环比为与上一等长周期的真实对比。' : '尚无上一周期数据，暂不显示环比。'}</div>`;
+  // 样本来源必须说清楚：演示样本是生成的文本，不是调用引擎回来的回答，不能混在“真实采集”里说
+  const sourceText = seedSample
+    ? `样本 ${sample} 条，其中真实调用 ${realSample} 条、演示样本 ${seedSample} 条（演示样本不调用引擎，只用于跑通聚合链路）`
+    : `样本 ${sample} 条，全部来自真实调用`;
+  const note = `<div class="demo-note mt-16">${icon('info')}本页指标由原始回答聚合得出：${sourceText}。${o.hasComparison ? '环比为与上一等长周期的对比。' : '尚无上一周期数据，暂不显示环比。'}</div>`;
 
-  return `${heading(`数据截至 ${new Date().toLocaleString('zh-CN')} · 样本 ${sample} 条`)}${metrics}<div class="main-grid">${trend}${engineCard}</div><div class="mt-16">${loopCard}</div><div class="main-grid equal-grid"><div class="stack">${insightCard}${competitorCard}</div><div class="stack">${sourceCard}${coverageCard}</div></div>${note}`;
+  return `${heading(`数据截至 ${new Date().toLocaleString('zh-CN')} · 样本 ${sample} 条${seedSample ? `（演示 ${seedSample}）` : ''}`)}${metrics}<div class="main-grid">${trend}${engineCard}</div><div class="mt-16">${loopCard}</div><div class="main-grid equal-grid"><div class="stack">${insightCard}${competitorCard}</div><div class="stack">${sourceCard}${coverageCard}</div></div>${note}`;
 }
