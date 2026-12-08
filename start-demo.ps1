@@ -98,7 +98,9 @@ $maven = Get-Command mvn.cmd -ErrorAction SilentlyContinue
 if (!$maven) { throw '找不到 Maven。请安装 Maven 并将其 bin 目录加入 PATH。' }
 Start-DemoDatabase
 $env:GEO_DEMO_ACCOUNTS = 'true'
-$env:GEO_DEMO_SAMPLES = 'true'
+# 演示种子默认为开，但允许在启动前用 $env:GEO_DEMO_SAMPLES='false' 关掉，
+# 以便做「只保留真实采集数据」的演示。
+if ([string]::IsNullOrEmpty($env:GEO_DEMO_SAMPLES)) { $env:GEO_DEMO_SAMPLES = 'true' }
 $env:GEO_BIND_ADDRESS = '127.0.0.1'
 Write-Host '启动后访问 http://127.0.0.1:8080'
 & $maven.Source -B -f (Join-Path $PSScriptRoot 'server\pom.xml') spring-boot:run

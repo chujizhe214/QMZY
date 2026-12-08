@@ -24,10 +24,6 @@ public final class AnswerAnalyzer {
     private static final Pattern URL_PATTERN =
             Pattern.compile("https?://[^\\s()\\[\\]{}\"'<>，。；、）】|]+");
 
-    /** 编号、项目符号、中文序号都视为一个推荐项的起点 */
-    private static final Pattern LIST_MARKER = Pattern.compile(
-            "^\\s*(?:\\d{1,2}\\s*[.、)）]|[-*•·]|[（(]\\s*\\d{1,2}\\s*[)）]|[一二三四五六七八九十]{1,2}\\s*[、.])");
-
     private static final Set<String> POSITIVE = Set.of(
             "推荐", "优秀", "领先", "值得", "首选", "优势", "好评", "信赖", "专业", "口碑",
             "优质", "高效", "可靠", "成熟", "稳定", "第一", "头部", "知名", "认可", "出色");
@@ -85,60 +81,87 @@ public final class AnswerAnalyzer {
     }
 
     /**
-     * 推荐位次：把回答切成若干「推荐项」，品牌落在第几项就是第几名。
-     * 优先按列表/编号切，没有列表标记时退化为按空行分段。
+     * 推荐位次：在**同一个列表内**计位，而不是把全文所有编号项累计。
+     *
+     * AI 的回答常按小节分组，且每节都从 1 重新编号（「一、急救褪红类」下面 1.2.3.，
+     * 接着「二、屏障修护类」又从 1. 开始）。若跨小节累计，品牌在小节内明明是第 1 项，
+     * 却会被算成第 20 项。这里改为按「编号链」回溯：
+     * 当前项与前一项编号连续（prev = cur - 1）、或两者同为项目符号时，才算同一列表；
+     * 遇到重新从 1 开始、类型变化或小节标题即断开。
      */
     static int rankOf(String answer, int position) {
-        List<int[]> blocks = blocks(answer);
-        for (int i = 0; i < blocks.size(); i++) {
-            int[] block = blocks.get(i);
-            if (position >= block[0] && position < block[1]) {
-                return i + 1;
+        List<Marker> markers = markers(answer);
+        if (markers.isEmpty()) {
+            return 1;
+        }
+        int last = -1;
+        for (int i = 0; i < markers.size(); i++) {
+            if (markers.get(i).start() <= position) {
+                last = i;
+            } else {
+                break;
             }
         }
-        return 1;
+        if (last < 0) {
+            return 1;
+        }
+        // 品牌出现在小节标题之后、第一个列表项之前，视为该节的首项
+        if (markers.get(last).kind() == KIND_HEADING) {
+            return 1;
+        }
+        int start = last;
+        while (start > 0 && chained(markers.get(start - 1), markers.get(start))) {
+            start--;
+        }
+        return last - start + 1;
     }
 
-    static List<int[]> blocks(String answer) {
-        List<Integer> starts = new ArrayList<>();
+    private static final int KIND_NUMBER = 0;
+    private static final int KIND_BULLET = 1;
+    private static final int KIND_HEADING = 2;
+
+    private record Marker(int start, int kind, Integer number) { }
+
+    /** 前一项与当前项是否属于同一个列表 */
+    private static boolean chained(Marker prev, Marker cur) {
+        if (prev.kind() != cur.kind()) {
+            return false;
+        }
+        if (cur.kind() == KIND_NUMBER) {
+            return prev.number() != null && cur.number() != null && prev.number() == cur.number() - 1;
+        }
+        return true;
+    }
+
+    /** 「1.」「2)」「（3）」等阿拉伯数字编号 */
+    private static final Pattern ARABIC_ITEM =
+            Pattern.compile("^\\s*(\\d{1,2})\\s*[.、)）]|^\\s*[（(]\\s*(\\d{1,2})\\s*[)）]");
+
+    /** 「-」「*」「•」等项目符号，必须跟空格，避免误伤 **加粗** 与分隔线 */
+    private static final Pattern BULLET_ITEM = Pattern.compile("^\\s*[-*•·]\\s+");
+
+    /** 「一、」「二.」或「### 一、」这类小节标题，作为列表边界 */
+    private static final Pattern CN_HEADING =
+            Pattern.compile("^\\s*(?:#+\\s*)?[一二三四五六七八九十]{1,2}\\s*[、.]");
+
+    private static List<Marker> markers(String answer) {
+        List<Marker> out = new ArrayList<>();
         int lineStart = 0;
         for (String line : answer.split("\\r?\\n", -1)) {
-            if (LIST_MARKER.matcher(line).find()) {
-                starts.add(lineStart);
+            Matcher heading = CN_HEADING.matcher(line);
+            Matcher arabic = ARABIC_ITEM.matcher(line);
+            Matcher bullet = BULLET_ITEM.matcher(line);
+            if (heading.find()) {
+                out.add(new Marker(lineStart, KIND_HEADING, null));
+            } else if (arabic.find()) {
+                String num = arabic.group(1) != null ? arabic.group(1) : arabic.group(2);
+                out.add(new Marker(lineStart, KIND_NUMBER, num == null ? null : Integer.parseInt(num)));
+            } else if (bullet.find()) {
+                out.add(new Marker(lineStart, KIND_BULLET, null));
             }
             lineStart += line.length() + 1;
         }
-
-        List<int[]> blocks = new ArrayList<>();
-        if (!starts.isEmpty()) {
-            for (int i = 0; i < starts.size(); i++) {
-                int start = starts.get(i);
-                int end = (i + 1 < starts.size()) ? starts.get(i + 1) : answer.length();
-                blocks.add(new int[]{start, end});
-            }
-            return blocks;
-        }
-
-        int start = 0;
-        int cursor = 0;
-        while (cursor < answer.length()) {
-            int blank = answer.indexOf("\n\n", cursor);
-            if (blank < 0) {
-                break;
-            }
-            if (blank > start) {
-                blocks.add(new int[]{start, blank});
-            }
-            start = blank + 2;
-            cursor = start;
-        }
-        if (start < answer.length()) {
-            blocks.add(new int[]{start, answer.length()});
-        }
-        if (blocks.isEmpty()) {
-            blocks.add(new int[]{0, answer.length()});
-        }
-        return blocks;
+        return out;
     }
 
     /** 取品牌名所在的那一句作为证据原文 */

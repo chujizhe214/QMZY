@@ -131,6 +131,10 @@ public class DataController {
                 item.put("engines", engines);
                 item.put("sampleSize", sample);
                 item.put("hasRealData", Boolean.TRUE);
+                // 如实区分样本来源：演示种子与真实采集各多少条
+                long seeds = collected.stream().filter(r -> r.demoSeed).count();
+                item.put("seedSample", seeds);
+                item.put("realSample", sample - seeds);
             }
             out.add(item);
         }
