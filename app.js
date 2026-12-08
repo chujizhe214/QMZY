@@ -82,6 +82,7 @@ case 'save-monitor': {
     case 'insight-action':{const i=Number(el.dataset.index);if(i===0)showSnapshot(0);else if(i===1){state.distributionTab='渠道资源';navigate('distribution')}else showNewWriting();break}
     case 'add-topic':state.addedTopics.add(Number(el.dataset.index));render();toast('潜力话题已加入监控问题集');break;
     case 'refresh-topics':toast('已根据最新行业提问刷新机会评分');break;
+    case 'stability-detail':openModal('信源结构逐日归因','Jaccard 集合距离与 Bray–Curtis 份额距离，按日对比',stabilityDetailBody(),'<button class="button primary" data-action="close-modal">关闭</button>',true);break;
     case 'writing-tab':syncEditor();state.writingTab=el.dataset.tab;render();break;
     case 'select-doc':syncEditor();state.selectedDoc=Number(el.dataset.index);state.verified=false;render();break;
     case 'new-writing':showNewWriting();break;
