@@ -37,6 +37,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/articles/*/review").hasRole("OPERATOR")
                         .requestMatchers(HttpMethod.POST, "/api/articles", "/api/articles/*/submit").hasRole("EDITOR")
                         .requestMatchers(HttpMethod.PUT, "/api/articles").hasRole("EDITOR")
+                        .requestMatchers(HttpMethod.POST, "/api/engines/*/key", "/api/engines/*/verify")
+                        .hasAnyRole("EDITOR", "OPERATOR")
+                        .requestMatchers(HttpMethod.DELETE, "/api/engines/*/key").hasAnyRole("EDITOR", "OPERATOR")
                         .requestMatchers("/api", "/api/**").authenticated()
                         .anyRequest().permitAll())
                 .exceptionHandling(errors -> errors.authenticationEntryPoint((request, response, exception) ->

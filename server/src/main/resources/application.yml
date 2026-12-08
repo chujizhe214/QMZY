@@ -31,6 +31,43 @@ geodemo:
   demo-editor-password: ${GEO_EDITOR_PASSWORD:GeoEditor2026!}
   demo-operator-password: ${GEO_OPERATOR_PASSWORD:GeoOperator2026!}
 
+  # 采集引擎。全部走 OpenAI 兼容协议，只有 base-url / model / api-key 不同。
+  # 未填 api-key 的引擎会被自动跳过，不会影响其他引擎采集。
+  ai:
+    engines:
+      deepseek:
+        name: DeepSeek
+        base-url: https://api.deepseek.com
+        path: /chat/completions
+        model: deepseek-chat
+        api-key: ${DEEPSEEK_API_KEY:}
+      qwen:
+        name: 通义千问
+        base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+        path: /chat/completions
+        model: qwen-plus
+        api-key: ${DASHSCOPE_API_KEY:}
+        # 只有它支持联网检索，会带回 search_info 作为真实引用源
+        search: true
+      doubao:
+        name: 豆包
+        base-url: https://ark.cn-beijing.volces.com/api/v3
+        path: /chat/completions
+        model: ${DOUBAO_MODEL:}
+        api-key: ${ARK_API_KEY:}
+      wenxin:
+        name: 文心一言
+        base-url: https://qianfan.baidubce.com/v2
+        path: /chat/completions
+        model: ernie-4.5-turbo-128k
+        api-key: ${QIANFAN_API_KEY:}
+      yuanbao:
+        name: 腾讯元宝
+        base-url: https://api.hunyuan.cloud.tencent.com/v1
+        path: /chat/completions
+        model: hunyuan-turbos-latest
+        api-key: ${HUNYUAN_API_KEY:}
+
 logging:
   level:
     root: info

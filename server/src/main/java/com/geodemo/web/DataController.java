@@ -4,9 +4,11 @@ import com.geodemo.domain.Article;
 import com.geodemo.domain.Brand;
 import com.geodemo.domain.Channel;
 import com.geodemo.domain.MonitorQuestion;
+import com.geodemo.domain.PromptResponse;
 import com.geodemo.repo.ArticleRepository;
 import com.geodemo.repo.BrandRepository;
 import com.geodemo.repo.ChannelRepository;
+import com.geodemo.repo.PromptResponseRepository;
 import com.geodemo.repo.QuestionRepository;
 import com.geodemo.service.WorkspaceAccess;
 import org.springframework.http.HttpStatus;
@@ -19,7 +21,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -34,14 +38,17 @@ public class DataController {
     private final QuestionRepository questions;
     private final ChannelRepository channels;
     private final ArticleRepository articles;
+    private final PromptResponseRepository responses;
     private final WorkspaceAccess access;
 
     public DataController(BrandRepository brands, QuestionRepository questions, ChannelRepository channels,
-                          ArticleRepository articles, WorkspaceAccess access) {
+                          ArticleRepository articles, PromptResponseRepository responses,
+                          WorkspaceAccess access) {
         this.brands = brands;
         this.questions = questions;
         this.channels = channels;
         this.articles = articles;
+        this.responses = responses;
         this.access = access;
     }
 
@@ -68,10 +75,71 @@ public class DataController {
         return articles.findByBrandIdOrderByIdAsc(brandId);
     }
 
+    /**
+     * 问题的指标同样来自真实采集：有采集记录就用回答算出来，
+     * 没有采集记录则标记为待采集，而不是继续展示预置数值。
+     */
     @GetMapping("/questions")
-    public List<MonitorQuestion> questions(@RequestParam Long brandId) {
+    public List<Map<String, Object>> questions(@RequestParam Long brandId) {
         access.requireBrand(brandId);
-        return questions.findByBrandIdOrderByIdAsc(brandId);
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (MonitorQuestion question : questions.findByBrandIdOrderByIdAsc(brandId)) {
+            List<PromptResponse> collected = responses.findByQuestionIdOrderByCollectedAtDesc(question.id)
+                    .stream()
+                    .filter(PromptResponse::succeeded)
+                    .toList();
+
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", question.id);
+            item.put("brandId", question.brandId);
+            item.put("text", question.text);
+            item.put("category", question.category);
+
+            if (collected.isEmpty()) {
+                item.put("avgRank", 0.0);
+                item.put("mentionRate", 0.0);
+                item.put("top3Rate", 0.0);
+                item.put("delta", 0);
+                item.put("pendingCollection", Boolean.TRUE);
+                item.put("engines", "");
+                item.put("sampleSize", 0);
+                item.put("hasRealData", Boolean.FALSE);
+            } else {
+                int sample = collected.size();
+                long mentioned = collected.stream().filter(PromptResponse::mentioned).count();
+                double mentionRate = round(mentioned * 100.0 / sample);
+                double avgRank = collected.stream()
+                        .filter(PromptResponse::mentioned)
+                        .mapToInt(r -> r.mentionRank == null ? 0 : r.mentionRank)
+                        .filter(r -> r > 0)
+                        .average().orElse(0);
+                long top3 = collected.stream()
+                        .filter(PromptResponse::mentioned)
+                        .filter(r -> r.mentionRank != null && r.mentionRank >= 1 && r.mentionRank <= 3)
+                        .count();
+                String engines = collected.stream()
+                        .map(r -> r.engine)
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .collect(java.util.stream.Collectors.joining(","));
+
+                item.put("avgRank", round(avgRank));
+                item.put("mentionRate", mentionRate);
+                item.put("top3Rate", round(top3 * 100.0 / sample));
+                item.put("delta", 0);
+                item.put("pendingCollection", Boolean.FALSE);
+                item.put("engines", engines);
+                item.put("sampleSize", sample);
+                item.put("hasRealData", Boolean.TRUE);
+            }
+            out.add(item);
+        }
+        return out;
+    }
+
+    private double round(double value) {
+        return java.math.BigDecimal.valueOf(value)
+                .setScale(1, java.math.RoundingMode.HALF_UP).doubleValue();
     }
 
     @PutMapping("/questions")

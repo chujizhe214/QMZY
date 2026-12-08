@@ -21,6 +21,8 @@ public class Brand {
     public String ink;
     public int questions;
     public int sources;
+    /** 逗号分隔的品牌别名，用于在回答中识别提及，例如「澄光,澄光生物科技」 */
+    public String aliases;
 
     public Brand() {
     }
