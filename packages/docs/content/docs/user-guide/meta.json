@@ -1,0 +1,19 @@
+{
+	"title": "User Guide",
+	"pages": [
+		"index",
+		"providers",
+		"cli-lab",
+		"registration",
+		"brand-setup",
+		"prompt-wizard",
+		"countries-and-languages",
+		"dashboard",
+		"visibility",
+		"sentiment",
+		"citations",
+		"settings",
+		"reports",
+		"agent-readiness-audit"
+	]
+}

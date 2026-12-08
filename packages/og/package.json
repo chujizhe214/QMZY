@@ -1,0 +1,30 @@
+{
+	"name": "@workspace/og",
+	"version": "0.8.1",
+	"private": true,
+	"license": "MIT",
+	"scripts": {
+		"check-types": "tsc --noEmit"
+	},
+	"type": "module",
+	"exports": {
+		"./render": "./src/render.tsx",
+		"./fonts": "./src/fonts.ts",
+		"./rasterize": "./src/rasterize.ts",
+		"./vite-plugin": "./src/vite-plugin.ts",
+		"./virtual": "./src/virtual.d.ts"
+	},
+	"dependencies": {
+		"@takumi-rs/core": "catalog:",
+		"@takumi-rs/helpers": "^2.22.1",
+		"@workspace/config": "workspace:*",
+		"react": "catalog:"
+	},
+	"devDependencies": {
+		"@types/node": "catalog:",
+		"@types/react": "catalog:",
+		"nitro": "catalog:",
+		"typescript": "catalog:",
+		"vite": "catalog:"
+	}
+}

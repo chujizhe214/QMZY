@@ -1,0 +1,76 @@
+---
+title: Settings
+description: Configure your brand, competitors, prompts, and AI model settings.
+updated: 2026-11-17
+---
+
+## Settings Overview
+
+The **Settings** section is accessible from the sidebar. It has four sub-pages for managing your Elmo configuration.
+
+## Brand Settings
+
+Configure your brand identity:
+
+- **Name** — Your brand name as tracked in AI responses
+- **Website** — Primary website URL
+- **Domains** — Additional domains associated with your brand (e.g. blog subdomain, product domains)
+- **Aliases** — Alternative names or spellings that AI models might use
+- **Default Country** — Where prompts are asked from, unless a prompt sets its own. See [Countries and Languages](/docs/user-guide/countries-and-languages)
+
+{/* TODO: Screenshot of brand settings */}
+
+## Competitor Settings
+
+Manage the competitors you're tracking:
+
+- Add competitor brand names and their domains
+- View competitor mentions alongside your brand in visibility data
+- Track citation overlap between your brand and competitors
+
+{/* TODO: Screenshot of competitor settings */}
+
+## Prompt Settings
+
+Manage your tracking prompts:
+
+- **Add prompts** — Create new prompts manually, paste several at once, or click **Suggest Prompts** for AI suggestions that skip what you already track
+- **Edit prompts** — Modify prompt text and tags
+- **Add variants** — Open the **⋯** menu on a prompt and click **Add Variant** to track another wording of the same question. Variants sit under the prompt they reword
+- **Set a country or language** — Choose the country a prompt is asked from, or leave it on the brand's default. The language is filled in as you type a new prompt and can be corrected. See [Countries and Languages](/docs/user-guide/countries-and-languages)
+- **Translate** — Open the **⋯** menu on a prompt and click **Translate** to add it in other languages as variants, editable before you save
+- **Enable/Disable** — Toggle tracking for individual prompts without deleting them
+- **Delete** — Remove prompts you no longer need
+
+Each variant is tracked as its own prompt. It runs on every model you track, on the same schedule, and counts toward the prompt limit, so three wordings of one question cost three prompts. Use them where people phrase a question in ways different enough to change the answer.
+
+If you disable or remove a prompt that has variants, its oldest active variant takes its place and the others move under it.
+
+{/* TODO: Screenshot of prompt settings */}
+
+## LLM Settings
+
+Configure which AI models Elmo queries:
+
+- **OpenAI (ChatGPT)** — Requires `OPENAI_API_KEY` in your environment
+- **Anthropic (Claude)** — Requires `ANTHROPIC_API_KEY` in your environment
+- **Google AI Overviews** — Tracks Google's AI-generated summaries
+
+You can enable or disable individual models and adjust query parameters.
+
+{/* TODO: Screenshot of LLM settings */}
+
+## Updating Environment Variables
+
+Some settings (like API keys) are configured via environment variables rather than the UI. To update them:
+
+```bash
+# Edit your .env file in the config directory
+nano ./elmo/.env
+
+# Restart to pick up changes
+elmo compose down
+elmo compose up -d
+```
+
+See the [Configuration](/docs/developer-guide/configuration) page for a complete reference of environment variables.
