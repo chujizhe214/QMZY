@@ -49,6 +49,29 @@ cd C:\Users\26501\Desktop\GEO\QMZY
 
 在启动窗口按 `Ctrl + C` 停止后端；数据库可保留，下次启动会自动复用。
 
+### 还原演示数据（新机器 / 组员可用）
+
+仓库里带了一份数据库转储 `db/demo-dump.sql`（约 98 KB，UTF-8，**不含任何 API Key**），
+还原后就能得到与开发机一致的品牌、监控问题、稿件和真实采集回答，不必重新采集：
+
+```powershell
+# 先确保数据库实例在运行（只需一次）
+.\start-demo.ps1 -DatabaseOnly
+
+# 还原（按提示输入数据库密码）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\db\restore-demo-db.ps1
+```
+
+脚本会自动找到 `psql`，还完后打印各表行数供核对。若你的实例端口/账号不同，
+可加参数覆盖：
+
+```powershell
+.\db\restore-demo-db.ps1 -Port 5432 -User postgres -Database geo
+```
+
+> 转储用 `pg_dump --clean` 生成，还原时会**覆盖同名表**，不要在已有数据的库上误用。
+> 里面也没有密钥：要跑真实采集仍需自己配 Key。
+
 ---
 
 ## 三、演示账号
