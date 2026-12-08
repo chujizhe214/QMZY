@@ -65,9 +65,20 @@ function Start-DemoDatabase {
         & $pgInit -D $data -U geo_demo -A scram-sha-256 --pwfile $passwordFile -E UTF8 --no-locale
         if ($LASTEXITCODE -ne 0) { throw '演示数据库初始化失败。' }
     }
-    & $pgCtl status -D $data *> $null
-    if ($LASTEXITCODE -ne 0) {
-        & $pgCtl start -D $data -l (Join-Path $root 'postgres.log') -o "-h 127.0.0.1 -p $port" -w -t 15
+    # 用 pg_isready 探测端口，比 pg_ctl status 可靠：
+    # pg_ctl status 依赖 postmaster.pid 里的路径文本匹配，路径写法略有差异时会误报
+    # 「no server running」，进而重复启动第二个实例，导致同一数据目录被两个进程争用而崩溃。
+    $pgReady = Join-Path $pgBin 'pg_isready.exe'
+    $running = $false
+    if (Test-Path -LiteralPath $pgReady) {
+        & $pgReady -h 127.0.0.1 -p $port -q *> $null
+        $running = ($LASTEXITCODE -eq 0)
+    } else {
+        & $pgCtl status -D $data *> $null
+        $running = ($LASTEXITCODE -eq 0)
+    }
+    if (!$running) {
+        & $pgCtl start -D $data -l (Join-Path $root 'postgres.log') -o "-h 127.0.0.1 -p $port" -w -t 20
         if ($LASTEXITCODE -ne 0) { throw "演示数据库启动失败。请检查端口 $port 和 $root\postgres.log。" }
     }
     $env:GEO_DB_URL = "jdbc:postgresql://127.0.0.1:$port/postgres"
@@ -87,6 +98,7 @@ $maven = Get-Command mvn.cmd -ErrorAction SilentlyContinue
 if (!$maven) { throw '找不到 Maven。请安装 Maven 并将其 bin 目录加入 PATH。' }
 Start-DemoDatabase
 $env:GEO_DEMO_ACCOUNTS = 'true'
+$env:GEO_DEMO_SAMPLES = 'true'
 $env:GEO_BIND_ADDRESS = '127.0.0.1'
 Write-Host '启动后访问 http://127.0.0.1:8080'
 & $maven.Source -B -f (Join-Path $PSScriptRoot 'server\pom.xml') spring-boot:run

@@ -55,6 +55,13 @@ public class PromptResponse {
 
     public Instant collectedAt = Instant.now();
 
+    /**
+     * 是否由演示种子生成。
+     * 演示种子仍然是完整走一遍 AnswerAnalyzer 的真实文本解析，
+     * 指标聚合口径与真实采集完全一致；标记出来只为在前端如实区分来源。
+     */
+    public boolean demoSeed = false;
+
     public boolean succeeded() {
         return errorMessage == null && rawAnswer != null;
     }

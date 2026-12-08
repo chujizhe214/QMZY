@@ -80,7 +80,7 @@ const navSections=[
 ];
 const routeMeta={overview:['工作台','品牌总览'],monitoring:['监测与洞察','中立监测'],insights:['监测与洞察','洞察分析'],writing:['内容与增长','循证写作'],distribution:['内容与增长','精准发稿'],attribution:['内容与增长','效果归因'],agent:['智能工具','GEO Agent'],commerce:['智能工具','电商商品卡'],diagnosis:['其他','单次诊断'],workspaces:['其他','多品牌工作台']};
 const brands=[{name:'澄光生物',industry:'美妆个护',avatar:'澄',color:'#e5e9ff',ink:'#5058b9'},{name:'星野科技',industry:'智能家居',avatar:'星',color:'#e1f3ed',ink:'#287a66'},{name:'沐岚生活',industry:'母婴生活',avatar:'沐',color:'#fff0df',ink:'#b87532'}];
-const state={route:'overview',brand:brands[0],date:'近 30 天',terminal:'全部终端',monitorTab:'排名监测',writingTab:'稿件工作台',distributionTab:'渠道资源',selectedChannels:new Set(),channelType:'全部类型',addedTopics:new Set(),verified:false,selectedDoc:0,diagnosisDone:false,overview:null};
+const state={route:'overview',brand:brands[0],date:'近 30 天',terminal:'全部终端',monitorTab:'排名监测',writingTab:'稿件工作台',distributionTab:'渠道资源',selectedChannels:new Set(),channelType:'全部类型',addedTopics:new Set(),verified:false,selectedDoc:0,diagnosisDone:false,overview:null,citations:{total:0,domains:[]},responses:{total:0,items:[]}};
 const engineColors={豆包:'#1a73e8',DeepSeek:'#a142f4',腾讯元宝:'#188038',通义千问:'#f9ab00',文心一言:'#12b5cb'};
 let chartSequence=0;
 function esc(value=''){return String(value).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]))}

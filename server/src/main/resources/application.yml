@@ -30,6 +30,10 @@ geodemo:
   demo-accounts: ${GEO_DEMO_ACCOUNTS:false}
   demo-editor-password: ${GEO_EDITOR_PASSWORD:GeoEditor2026!}
   demo-operator-password: ${GEO_OPERATOR_PASSWORD:GeoOperator2026!}
+  # 演示种子：没有引擎密钥时，用生成的原始回答让指标聚合链路有内容可看。
+  # 种子仍完整走 AnswerAnalyzer 解析，指标口径与真实采集一致，前端会标注来源。
+  # 仅有该品牌还没有任何回答记录时才写入，不会覆盖真实数据。生产环境请保持 false。
+  demo-samples: ${GEO_DEMO_SAMPLES:false}
 
   # 采集引擎。全部走 OpenAI 兼容协议，只有 base-url / model / api-key 不同。
   # 未填 api-key 的引擎会被自动跳过，不会影响其他引擎采集。

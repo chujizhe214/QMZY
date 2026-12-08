@@ -83,6 +83,7 @@ case 'save-monitor': {
     case 'add-topic':state.addedTopics.add(Number(el.dataset.index));render();toast('潜力话题已加入监控问题集');break;
     case 'refresh-topics':toast('已根据最新行业提问刷新机会评分');break;
     case 'refresh-overview':apiRefreshOverview();break;
+    case 'refresh-sources':apiRefreshSources();break;
     case 'collect':apiRunCollect();break;
     case 'engine-settings':apiOpenEngineKeys();break;
     case 'save-engine-key':apiSaveEngineKey(el.dataset.engine);break;

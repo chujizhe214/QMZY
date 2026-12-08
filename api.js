@@ -42,6 +42,8 @@ function apiShowLogin(message = '') {
   state.chat = [];
   state.selectedChannels.clear();
   state.selectedDoc = 0;
+  state.citations = { total: 0, domains: [] };
+  state.responses = { total: 0, items: [] };
   brands.length = 0;
   documents.length = 0;
   channels.length = 0;
@@ -116,10 +118,12 @@ async function apiLogin(event) {
 async function apiOpenBrand(brand) {
   const request = ++API.workspaceRequest;
   const query = `?brandId=${brand.id}`;
-  const [articles, questions, data, overview] = await Promise.all([
+  const [articles, questions, data, overview, citationData, responseData] = await Promise.all([
     apiCall(`/api/articles${query}`), apiCall(`/api/questions${query}`),
     canOperate() ? apiCall(`/api/orders${query}`) : null,
-    apiCall(`/api/overview${query}`).catch(() => null)
+    apiCall(`/api/overview${query}`).catch(() => null),
+    apiCall(`/api/citations${query}`).catch(() => null),
+    apiCall(`/api/responses${query}&limit=100`).catch(() => null)
   ]);
   if (request !== API.workspaceRequest) return;
   state.brand = brand;
@@ -129,9 +133,28 @@ async function apiOpenBrand(brand) {
   state.overview = overview;
   API.questions = questions;
   API.orders = data?.orders || [];
+  state.citations = citationData || { total: 0, domains: [] };
+  state.responses = responseData || { total: 0, items: [] };
   documents.splice(0, documents.length, ...articles.reverse().map(apiDocument));
   closeModal();
   render();
+}
+
+/** 重新拉取引用与原始回答（采集完成后调用），驱动洞察与归因页 */
+async function apiRefreshSources(silent) {
+  if (!API.online || !state.brand) return;
+  const query = `?brandId=${state.brand.id}`;
+  try {
+    const [citationData, responseData] = await Promise.all([
+      apiCall(`/api/citations${query}`), apiCall(`/api/responses${query}&limit=100`)
+    ]);
+    state.citations = citationData;
+    state.responses = responseData;
+    render();
+    if (!silent) toast('引用与回答数据已刷新');
+  } catch (error) {
+    if (!silent) toast(error.message, 'error');
+  }
 }
 
 function apiDocument(article) {
@@ -266,6 +289,7 @@ async function apiRunCollect() {
       body: JSON.stringify({ brandId: state.brand.id, limit: 3 })
     });
     await apiRefreshOverview(true);
+    await apiRefreshSources(true);
     const failed = report.failed ? `，${report.failed} 条失败` : '';
     toast(`采集完成：成功 ${report.success} 条${failed}`, report.success ? 'success' : 'error');
   } catch (error) {

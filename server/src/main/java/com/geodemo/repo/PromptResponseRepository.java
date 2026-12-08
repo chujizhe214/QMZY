@@ -20,4 +20,8 @@ public interface PromptResponseRepository extends JpaRepository<PromptResponse, 
     List<PromptResponse> findTop200ByBrandIdOrderByCollectedAtDesc(Long brandId);
 
     long countByBrandId(Long brandId);
+
+    List<PromptResponse> findByDemoSeedTrue();
+
+    long countByDemoSeedTrue();
 }

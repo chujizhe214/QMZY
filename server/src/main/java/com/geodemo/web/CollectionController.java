@@ -158,6 +158,25 @@ public class CollectionController {
         return body;
     }
 
+    /**
+     * 清除演示种子数据（只删 demoSeed=true 的记录，真实采集数据不受影响）。
+     * 演示结束后可据此把库恢复到干净状态。
+     */
+    @DeleteMapping("/demo-samples")
+    public Map<String, Object> clearDemoSamples() {
+        List<PromptResponse> seeds = responses.findByDemoSeedTrue();
+        List<Citation> citationSeeds = new ArrayList<>();
+        for (PromptResponse seed : seeds) {
+            citationSeeds.addAll(citations.findByResponseId(seed.id));
+        }
+        citations.deleteAll(citationSeeds);
+        responses.deleteAll(seeds);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("clearedResponses", seeds.size());
+        body.put("clearedCitations", citationSeeds.size());
+        return body;
+    }
+
     /** 引擎配置状态，前端据此提示哪些引擎可用 */
     @GetMapping("/engines")
     public List<Map<String, Object>> engines() {

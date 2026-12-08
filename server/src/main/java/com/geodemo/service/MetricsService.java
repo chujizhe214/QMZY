@@ -86,6 +86,10 @@ public class MetricsService {
         body.put("days", days);
         body.put("engine", engine == null ? "" : engine);
         body.put("sampleSize", sample);
+        // 演示种子与真实采集分开统计，前端据此如实标注数据来源
+        long seedSample = ok.stream().filter(r -> r.demoSeed).count();
+        body.put("seedSample", seedSample);
+        body.put("realSample", sample - seedSample);
         body.put("failedCount", raw.size() - ok.size());
         body.put("mentionRate", mentionRate);
         body.put("avgRank", avgRank);

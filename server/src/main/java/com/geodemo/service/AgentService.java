@@ -8,11 +8,13 @@ import com.geodemo.domain.Article;
 import com.geodemo.domain.Channel;
 import com.geodemo.domain.KnowledgeEntry;
 import com.geodemo.domain.MonitorQuestion;
+import com.geodemo.domain.PromptResponse;
 import com.geodemo.repo.AgentLogRepository;
 import com.geodemo.repo.ArticleRepository;
 import com.geodemo.repo.BrandRepository;
 import com.geodemo.repo.ChannelRepository;
 import com.geodemo.repo.KnowledgeRepository;
+import com.geodemo.repo.PromptResponseRepository;
 import com.geodemo.repo.QuestionRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -43,11 +45,12 @@ public class AgentService {
     private final ChannelRepository channels;
     private final KnowledgeRepository knowledge;
     private final AgentLogRepository logs;
+    private final PromptResponseRepository responses;
     private final ObjectMapper json;
 
     public AgentService(WorkspaceAccess access, BrandRepository brands, QuestionRepository questions,
                         ArticleRepository articles, ChannelRepository channels, KnowledgeRepository knowledge,
-                        AgentLogRepository logs, ObjectMapper json) {
+                        AgentLogRepository logs, PromptResponseRepository responses, ObjectMapper json) {
         this.access = access;
         this.brands = brands;
         this.questions = questions;
@@ -55,6 +58,7 @@ public class AgentService {
         this.channels = channels;
         this.knowledge = knowledge;
         this.logs = logs;
+        this.responses = responses;
         this.json = json;
     }
 
@@ -62,6 +66,13 @@ public class AgentService {
     public record Answer(Long id, Instant createdAt, String prompt, String reply, String task, String outcome,
                          List<Evidence> evidence, long latencyMs) { }
     private record Result(String task, String outcome, String reply, List<Evidence> evidence) { }
+
+    /**
+     * 单个监控问题由真实回答聚合出的指标。
+     * delta 为「前期平均排名 - 后期平均排名」，正数表示位次提升（排名数字变小）。
+     */
+    private record QuestionStat(MonitorQuestion question, int sample, double mentionRate,
+                                double avgRank, double top3Rate, int delta) { }
 
     public Answer chat(Long brandId, String message) {
         var account = access.requireBrand(brandId);
@@ -134,36 +145,93 @@ public class AgentService {
 
     private Result monitoring(Long brandId, String brandName, String task) {
         var questionsForBrand = questions.findByBrandIdOrderByIdAsc(brandId);
-        var measured = questionsForBrand.stream().filter(question -> !Boolean.TRUE.equals(question.pendingCollection)).toList();
-        if (measured.isEmpty()) return unavailable(task, "当前没有可用监测结果。请等待采集结果入库，或请品牌运营补充已核验样本。");
+        var stats = statistics(brandId, questionsForBrand);
+        if (stats.isEmpty()) return unavailable(task, "当前没有可用监测结果。请等待采集结果入库，或请品牌运营补充已核验样本。");
         var evidence = new ArrayList<Evidence>();
         addKnowledge(evidence, brandId, "METRICS");
         if ("排名诊断".equals(task)) {
-            var declining = measured.stream().filter(q -> q.delta < 0)
-                    .min(Comparator.comparingInt((MonitorQuestion q) -> q.delta).thenComparing(q -> q.id));
+            var declining = stats.stream().filter(s -> s.delta < 0)
+                    .min(Comparator.comparingInt((QuestionStat s) -> s.delta).thenComparing(s -> s.question.id));
             if (declining.isEmpty()) {
-                measured.forEach(question -> evidence.add(questionEvidence(question)));
-                return new Result(task, "已回答", brandName + "的演示样本未发现下降记录。后续复测时仍需按相同问题核对原始回答与引用链接。", evidence);
+                stats.forEach(s -> evidence.add(questionEvidence(s)));
+                return new Result(task, "已回答", brandName + "的样本未发现位次下降记录。后续复测时仍需按相同问题核对原始回答与引用链接。", evidence);
             }
             var target = declining.get();
             evidence.add(questionEvidence(target));
-            return new Result(task, "已回答", "优先复测「" + target.text + "」。该问题在演示样本中下降 " + (-target.delta)
-                    + " 位，平均排名为 " + target.avgRank + "，提及率为 " + target.mentionRate
+            return new Result(task, "已回答", "优先复测「" + target.question.text + "」。该问题近期平均排名 " + target.avgRank
+                    + "，较前期下降 " + Math.abs(target.delta) + " 位，提及率为 " + target.mentionRate
                     + "%。当前记录没有原始信源和对照组证据，无法判断下降成因。下一步按相同问题复测并对照引用记录。", evidence);
         }
-        measured.forEach(question -> evidence.add(questionEvidence(question)));
-        double mention = measured.stream().mapToDouble(q -> q.mentionRate).average().orElseThrow();
-        double top3 = measured.stream().mapToDouble(q -> q.top3Rate).average().orElseThrow();
-        String summary = String.format(Locale.ROOT, "%s有 %d 条监控问题，其中 %d 条有演示指标，%d 条待采集。有指标的问题平均提及率为 %.1f%%，平均 TOP3 推荐率为 %.1f%%。",
-                brandName, questionsForBrand.size(), measured.size(), questionsForBrand.size() - measured.size(), mention, top3);
+        stats.forEach(s -> evidence.add(questionEvidence(s)));
+        double mention = stats.stream().mapToDouble(QuestionStat::mentionRate).average().orElseThrow();
+        double top3 = stats.stream().mapToDouble(QuestionStat::top3Rate).average().orElseThrow();
+        String summary = String.format(Locale.ROOT, "%s有 %d 条监控问题，其中 %d 条已采集到回答、%d 条待采集。已采集问题平均提及率为 %.1f%%，平均 TOP3 推荐率为 %.1f%%。",
+                brandName, questionsForBrand.size(), stats.size(), questionsForBrand.size() - stats.size(), mention, top3);
         if ("循证初稿".equals(task)) {
             addKnowledge(evidence, brandId, "WRITING");
             String draft = "标题：如何读懂「" + brandName + "」的 GEO 监测数据？\n\n结论\n" + summary
                     + "\n\n指标说明\n提及率回答品牌是否出现在样本答案中，TOP3 推荐率回答品牌是否进入前三推荐位。"
-                    + "\n\n常见问题\n问：这些数字能代表线上表现吗？\n答：这些数字来自演示样本，线上表现需要基于经核验的网页端和移动端结果判断。";
+                    + "\n\n常见问题\n问：这些数字能代表线上表现吗？\n答：这些数字由当前工作台采集到的回答聚合得出，线上表现需要基于经核验的网页端和移动端结果判断。";
             return new Result(task, "已回答", draft, evidence);
         }
         return new Result(task, "已回答", summary, evidence);
+    }
+
+    /**
+     * 按问题聚合真实回答，口径与 /api/questions、/api/overview 一致。
+     * 以前这里读的是问题实体上的预置字段，会与总览页数字对不上。
+     */
+    private List<QuestionStat> statistics(Long brandId, List<MonitorQuestion> questionsForBrand) {
+        List<QuestionStat> out = new ArrayList<>();
+        for (MonitorQuestion question : questionsForBrand) {
+            List<PromptResponse> collected = responses.findByQuestionIdOrderByCollectedAtDesc(question.id)
+                    .stream().filter(PromptResponse::succeeded).toList();
+            if (collected.isEmpty()) {
+                continue;
+            }
+            int sample = collected.size();
+            long mentioned = collected.stream().filter(PromptResponse::mentioned).count();
+            double mentionRate = round(mentioned * 100.0 / sample);
+            double avgRank = round(collected.stream().filter(PromptResponse::mentioned)
+                    .mapToInt(r -> r.mentionRank == null ? 0 : r.mentionRank)
+                    .filter(r -> r > 0).average().orElse(0));
+            long top3 = collected.stream().filter(PromptResponse::mentioned)
+                    .filter(r -> r.mentionRank != null && r.mentionRank >= 1 && r.mentionRank <= 3).count();
+            double top3Rate = round(top3 * 100.0 / sample);
+            out.add(new QuestionStat(question, sample, mentionRate, avgRank, top3Rate,
+                    deltaOf(collected)));
+        }
+        return out;
+    }
+
+    /**
+     * 位次变化：把一个问题的时间序列按时间切成前后两半比较。
+     * 负数表示排名数字变大（位次下降），与排名诊断的判定方向一致。
+     */
+    private int deltaOf(List<PromptResponse> collectedNewestFirst) {
+        if (collectedNewestFirst.size() < 4) {
+            return 0;
+        }
+        int half = collectedNewestFirst.size() / 2;
+        List<PromptResponse> newer = collectedNewestFirst.subList(0, half);
+        List<PromptResponse> older = collectedNewestFirst.subList(half, collectedNewestFirst.size());
+        double newerAvg = averageRank(newer);
+        double olderAvg = averageRank(older);
+        if (newerAvg <= 0 || olderAvg <= 0) {
+            return 0;
+        }
+        return (int) Math.round(olderAvg - newerAvg);
+    }
+
+    private double averageRank(List<PromptResponse> items) {
+        return items.stream().filter(PromptResponse::mentioned)
+                .mapToInt(r -> r.mentionRank == null ? 0 : r.mentionRank)
+                .filter(r -> r > 0).average().orElse(0);
+    }
+
+    private double round(double value) {
+        return java.math.BigDecimal.valueOf(value)
+                .setScale(1, java.math.RoundingMode.HALF_UP).doubleValue();
     }
 
     private void addKnowledge(List<Evidence> evidence, Long brandId, String code) {
@@ -174,10 +242,10 @@ public class AgentService {
         return new Evidence("品牌知识库", entry.id, entry.title, entry.excerpt);
     }
 
-    private Evidence questionEvidence(MonitorQuestion question) {
-        return new Evidence("监测样本", question.id, question.text,
-                String.format(Locale.ROOT, "平均排名 %.1f；提及率 %.1f%%；TOP3 %.1f%%；变化 %+d 位。",
-                        question.avgRank, question.mentionRate, question.top3Rate, question.delta));
+    private Evidence questionEvidence(QuestionStat stat) {
+        return new Evidence("监测样本", stat.question.id, stat.question.text,
+                String.format(Locale.ROOT, "平均排名 %.1f；提及率 %.1f%%；TOP3 %.1f%%；位次变化 %+d（样本 %d 条）。",
+                        stat.avgRank, stat.mentionRate, stat.top3Rate, stat.delta, stat.sample));
     }
 
     private Evidence articleEvidence(Article article) {

@@ -73,6 +73,8 @@ public class OverviewController {
             body.put("days", days);
             body.put("engine", engine == null ? "" : engine);
             body.put("sampleSize", snapshot.get("sampleSize"));
+            body.put("seedSample", snapshot.get("seedSample"));
+            body.put("realSample", snapshot.get("realSample"));
             body.put("previousSampleSize", snapshot.get("previousSampleSize"));
             body.put("hasComparison", snapshot.get("hasComparison"));
             body.put("hasRealData", number(snapshot.get("sampleSize")) > 0);
