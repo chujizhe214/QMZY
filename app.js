@@ -27,21 +27,50 @@ function navigate(route) {
   history.replaceState(null, '', `#${route}`);
 }
 function closeSidebar(){document.getElementById('sidebar').classList.remove('open');document.getElementById('sidebar-mask').classList.remove('show')}
-async function sendAgent(prompt) {
-  const text = (prompt || document.getElementById('agent-input')?.value || '').trim();
-  if (!text) { toast('请输入任务', 'error'); return; }
+function syncAgentButtons(busy) {
+  document.querySelectorAll('.agent-layout [data-action="agent-send"], .agent-layout [data-action="agent-prompt"]')
+    .forEach(button => { button.disabled = busy; });
+}
+
+async function sendAgent(prompt, retryTurn) {
+  const input = document.getElementById('agent-input');
+  const chat = state.chat || (state.chat = []);
+  if (chat.some(message => message.pending)) return;
+  const text = (retryTurn == null ? prompt ?? input?.value ?? '' : chat[retryTurn - 1]?.text ?? '').trim();
+  if (!text) { input?.focus(); return; }
   if (!API.online) { toast('请登录后使用智能体', 'error'); return; }
   const brandId = apiBrandId();
-  const chat = state.chat || (state.chat = []);
-  const pending = {role:'agent', text:'正在查询当前品牌的资料…'};
-  chat.push({role:'user', text}, pending);
-  render();
-  try {
-    pending.answer = await apiCall('/api/agent/chat', {method:'POST', body:JSON.stringify({brandId, message:text})});
-  } catch (error) {
-    pending.text = error.message;
+  const scroll = document.getElementById('chat-scroll');
+  const message = { role: 'agent', pending: true };
+  const turn = retryTurn ?? chat.length + 1;
+  if (retryTurn == null) {
+    chat.push({ role: 'user', text }, message);
+    scroll?.querySelector('.chat-welcome')?.remove();
+    scroll?.insertAdjacentHTML('beforeend', renderAgentMessage(chat[turn - 1], turn - 1) + renderAgentMessage(message, turn));
+    if (scroll) scroll.scrollTop = scroll.scrollHeight;
+    if (prompt == null && input) input.value = '';
+    input?.focus({ preventScroll: true });
+  } else {
+    chat[turn] = message;
+    const row = scroll?.querySelector(`[data-agent-turn="${turn}"]`);
+    if (row) row.outerHTML = renderAgentMessage(message, turn);
   }
-  if (state.route === 'agent' && state.chat === chat) render();
+  syncAgentButtons(true);
+  try {
+    message.answer = await apiCall('/api/agent/chat', {method:'POST', body:JSON.stringify({brandId, message:text})});
+  } catch (error) {
+    message.error = error.message;
+  }
+  message.pending = false;
+  if (state.route !== 'agent' || state.chat !== chat) return;
+  syncAgentButtons(false);
+  const currentScroll = document.getElementById('chat-scroll');
+  const row = currentScroll?.querySelector(`[data-agent-turn="${turn}"]`);
+  if (row && message.answer) {
+    revealAgentAnswer(row.querySelector('.message-bubble'), message.answer, currentScroll);
+  } else if (row) {
+    row.outerHTML = renderAgentMessage(message, turn);
+  }
 }
 function filterRows(input){const q=input.value.trim().toLowerCase(),container=input.closest('.card')||document;container.querySelectorAll('[data-search-row]').forEach(row=>{row.style.display=row.dataset.searchRow.toLowerCase().includes(q)?'':'none'})}
 function filterChannels(){const q=document.querySelector('[data-action="row-search"]')?.value.trim().toLowerCase()||'';document.querySelectorAll('[data-channel-type]').forEach(row=>{const matchesQ=row.dataset.searchRow.toLowerCase().includes(q),matchesT=state.channelType==='全部类型'||row.dataset.channelType===state.channelType;row.style.display=matchesQ&&matchesT?'':'none'})}
@@ -85,7 +114,8 @@ case 'save-monitor': {
     case 'refresh-topics':toast('已根据最新行业提问刷新机会评分');break;
     case 'refresh-overview':apiRefreshOverview();break;
     case 'refresh-sources':apiRefreshSources();break;
-    case 'collect':apiRunCollect();break;
+    case 'collect':apiAction(el, () => apiRunCollect(Number(el.dataset.id) || undefined));break;
+    case 'collected-responses':apiAction(el, () => showCollectedResponses(Number(el.dataset.id)));break;
     case 'engine-settings':apiOpenEngineKeys();break;
     case 'save-engine-key':apiSaveEngineKey(el.dataset.engine);break;
     case 'verify-engine':apiVerifyEngine(el.dataset.engine);break;
@@ -150,7 +180,23 @@ case 'order-detail':
     case 'attribution-detail':showAttributionDetail(Number(el.dataset.index||0));break;
     case 'import-content':simpleModal('导入自有文章','支持批量导入官网与自有文章链接，导入后将自动追踪 AI 收录率与引用次数。');break;
     case 'agent-send':sendAgent();break;
-    case 'agent-prompt':sendAgent(el.dataset.prompt);break;
+    case 'agent-prompt':closeModal();sendAgent(el.dataset.prompt);break;
+    case 'agent-retry':sendAgent(undefined, Number(el.dataset.turn));break;
+    case 'agent-use-draft':apiAction(el, () => apiCreateArticle(undefined, Number(el.dataset.id)));break;
+    case 'article-evidence': apiAction(el, async () => {
+      const brandId = apiBrandId();
+      const evidence = await apiCall(`/api/articles/${Number(el.dataset.id)}/evidence?brandId=${brandId}`);
+      if (state.route === 'writing' && apiBrandId() === brandId) {
+        openModal('稿件依据', '保存草稿时关联的监测记录和知识条目',
+          evidence.length ? renderAgentEvidence(evidence) : '<p>暂无关联依据。</p>',
+          '<button class="button" data-action="close-modal">关闭</button>', true);
+      }
+    }); break;
+    case 'agent-knowledge': apiAction(el, async () => {
+      const brandId = apiBrandId();
+      const entries = await apiCall(`/api/agent/knowledge?brandId=${brandId}`);
+      if (state.route === 'agent' && apiBrandId() === brandId) showAgentKnowledge(entries);
+    }); break;
     case 'agent-history': apiAction(el, async () => showAgentHistory(await apiCall(`/api/agent/history?brandId=${apiBrandId()}`))); break;
     case 'agent-attachment':toast('可添加品牌资料或参考文档（原型演示）');break;
     case 'agent-data':{const input=document.getElementById('agent-input');if(input){input.value='基于近 30 天监测数据，';input.focus()}break}
@@ -200,7 +246,10 @@ document.addEventListener('input',event=>{
 document.addEventListener('keydown',event=>{
   if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();showSearch()}
   if(event.key==='Escape'){closeModal();closeSidebar()}
-  if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&event.target.id==='agent-input'){event.preventDefault();sendAgent()}
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229 && event.target.id === 'agent-input') {
+    event.preventDefault();
+    sendAgent();
+  }
 });
 document.getElementById('workspace-switch').addEventListener('click',showBrandSwitcher);
 document.getElementById('workspace-switch').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showBrandSwitcher()}});

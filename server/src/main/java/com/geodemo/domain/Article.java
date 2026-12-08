@@ -31,6 +31,7 @@ public class Article {
     public String content;
     public String contentFormat;
     public String createdBy;
+    public Long agentLogId;
     public Instant submittedAt;
     public Instant reviewedAt;
     public String reviewedBy;

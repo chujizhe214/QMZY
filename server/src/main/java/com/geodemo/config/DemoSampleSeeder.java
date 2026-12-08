@@ -11,7 +11,7 @@ import com.geodemo.repo.QuestionRepository;
 import com.geodemo.service.AnswerAnalyzer;
 import com.geodemo.service.ProbeResult;
 import org.springframework.boot.CommandLineRunner;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
@@ -38,7 +38,7 @@ import java.util.Map;
  */
 @Component
 @Order(20)
-@ConditionalOnProperty(name = "geodemo.demo-samples", havingValue = "true")
+@ConditionalOnExpression("${geodemo.demo-samples:false} && !${geodemo.defense-mode:false}")
 public class DemoSampleSeeder implements CommandLineRunner {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(DemoSampleSeeder.class);

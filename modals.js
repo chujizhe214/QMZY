@@ -1,6 +1,6 @@
 function showBrandSwitcher(){
-  const body=`<div class="brand-options">${brands.map(b=>`<button class="brand-option ${b.name===state.brand.name?'active':''}" data-action="select-brand" data-name="${b.name}"><span class="brand-avatar" style="background:${b.color};color:${b.ink}">${b.avatar}</span><span><strong>${b.name}</strong><small>${b.industry} · 独立工作台</small></span>${b.name===state.brand.name?icon('check'):icon('chevron')}</button>`).join('')}</div><button class="button soft mt-16" style="width:100%" data-action="add-workspace">${icon('plus')}添加新品牌工作台</button>`;
-  openModal('切换品牌工作台','各品牌数据独立隔离，共享专业版积分钱包',body);
+  const body=`<div class="brand-options">${brands.map(b=>`<button class="brand-option ${b.name===state.brand.name?'active':''}" data-action="select-brand" data-name="${esc(b.name)}"><span class="brand-avatar" style="background:${b.color};color:${b.ink}">${esc(b.avatar)}</span><span><strong>${esc(b.name)}</strong><small>${esc(b.industry)} · 独立工作台</small></span>${b.name===state.brand.name?icon('check'):icon('chevron')}</button>`).join('')}</div>`;
+  openModal('切换品牌工作台','',body);
 }
 function showNotifications(){
   const body=`<div class="notification-item"><span style="background:var(--red-soft);color:var(--red)">${icon('alert')}</span><div><strong>DeepSeek 排名异常提醒</strong><p>“敏感肌精华怎么选”平均排名下降 2 位，Agent 已完成初步诊断。</p><small>10 分钟前</small><button class="table-action" style="display:block" data-route="insights">查看诊断 →</button></div></div><div class="notification-item"><span style="background:var(--teal-soft);color:var(--teal)">${icon('link')}</span><div><strong>稿件获得 12 次新增引用</strong><p>《神经酰胺与屏障脂质》被 DeepSeek 和豆包新增引用。</p><small>1 小时前</small><button class="table-action" style="display:block" data-route="attribution">查看归因 →</button></div></div><div class="notification-item"><span style="background:var(--blue-soft);color:var(--blue)">${icon('check')}</span><div><strong>2 个发布工单已完成</strong><p>知乎与搜狐网已回传发布链接，可进入工单查看。</p><small>今天 08:42</small><button class="table-action" style="display:block" data-action="go-orders">查看工单 →</button></div></div>`;
@@ -8,7 +8,7 @@ function showNotifications(){
 }
 function showSearch(){
   const items=Object.entries(routeMeta).filter(([route]) => routeAllowed(route)).map(([r,m])=>`<button class="command-item" data-route="${r}" data-search-row="${m[1]}"><span class="metric-icon purple">${icon(navSections.flatMap(s=>s.items).find(i=>i[0]===r)?.[1]||'dashboard')}</span><span><strong>${m[1]}</strong><small>${m[0]}</small></span><small>跳转</small></button>`).join('');
-  openModal('全局搜索','快速访问功能、报告或稿件',`<div class="command-search"><span>${icon('search')}</span><input id="global-search" placeholder="输入关键词…" data-action="global-search" autocomplete="off"></div><div class="command-results" id="command-results"><div class="command-label">功能导航</div>${items}<div class="command-label">最近内容</div><button class="command-item" data-action="go-latest-doc" data-search-row="敏感肌屏障修护 稿件"><span class="metric-icon teal">${icon('file')}</span><span><strong>敏感肌屏障修护需要多久？</strong><small>循证稿件 · 今天 10:24</small></span><small>打开</small></button></div>`);
+  openModal('全局搜索','',`<div class="command-search"><span>${icon('search')}</span><input id="global-search" placeholder="搜索功能…" aria-label="搜索功能" data-action="global-search" autocomplete="off"></div><div class="command-results" id="command-results">${items}</div>`);
 }
 function showAddWorkspace(){
   if (!API.online) {

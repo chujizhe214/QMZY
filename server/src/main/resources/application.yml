@@ -27,6 +27,7 @@ spring:
           no-cache: true
 
 geodemo:
+  defense-mode: ${GEO_DEFENSE_MODE:false}
   demo-accounts: ${GEO_DEMO_ACCOUNTS:false}
   demo-editor-password: ${GEO_EDITOR_PASSWORD:GeoEditor2026!}
   demo-operator-password: ${GEO_OPERATOR_PASSWORD:GeoOperator2026!}

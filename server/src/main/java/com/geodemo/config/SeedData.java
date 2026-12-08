@@ -9,6 +9,7 @@ import com.geodemo.repo.BrandRepository;
 import com.geodemo.repo.ChannelRepository;
 import com.geodemo.repo.QuestionRepository;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.core.annotation.Order;
 
@@ -19,6 +20,7 @@ import java.util.List;
  */
 @Component
 @Order(10)
+@ConditionalOnProperty(name = "geodemo.defense-mode", havingValue = "false", matchIfMissing = true)
 public class SeedData implements CommandLineRunner {
 
     private final BrandRepository brands;
