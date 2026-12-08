@@ -84,6 +84,10 @@ case 'save-monitor': {
     case 'refresh-topics':toast('已根据最新行业提问刷新机会评分');break;
     case 'refresh-overview':apiRefreshOverview();break;
     case 'collect':apiRunCollect();break;
+    case 'engine-settings':apiOpenEngineKeys();break;
+    case 'save-engine-key':apiSaveEngineKey(el.dataset.engine);break;
+    case 'verify-engine':apiVerifyEngine(el.dataset.engine);break;
+    case 'clear-engine-key':apiClearEngineKey(el.dataset.engine);break;
     case 'stability-detail':openModal('信源结构逐日归因','Jaccard 集合距离与 Bray–Curtis 份额距离，按日对比',stabilityDetailBody(),'<button class="button primary" data-action="close-modal">关闭</button>',true);break;
     case 'writing-tab':syncEditor();state.writingTab=el.dataset.tab;render();break;
     case 'select-doc':syncEditor();state.selectedDoc=Number(el.dataset.index);state.verified=false;render();break;

@@ -36,7 +36,7 @@ function renderMonitoring(){
 }
 
 function workspaceMonitoring() {
-  const action = canOperate() ? `<button class="button primary" data-action="monitor-config">${icon('plus')}配置监控</button>` : '';
+  const action = canOperate() ? `<span style="display:inline-flex;gap:8px"><button class="button" data-action="engine-settings">${icon('settings')}引擎接入</button><button class="button primary" data-action="monitor-config">${icon('plus')}配置监控</button></span>` : '';
   const rows = API.questions.map(question => `<tr data-search-row="${esc(question.text)}">
     <td><strong class="table-title">${esc(question.text)}</strong><small class="table-sub">${esc(question.category)}</small></td>
     <td>${question.pendingCollection ? '—' : question.avgRank}</td><td>${question.pendingCollection ? '—' : `${question.mentionRate}%`}</td>

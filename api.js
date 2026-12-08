@@ -256,7 +256,8 @@ async function apiRunCollect() {
     const engines = await apiCall('/api/engines');
     const ready = engines.filter(engine => engine.configured);
     if (!ready.length) {
-      toast('尚未配置任何引擎的 API Key，请先在 application.yml 中填写', 'error');
+      toast('还没有可用引擎，先在面板里填入密钥', 'error');
+      apiOpenEngineKeys();
       return;
     }
     toast(`正在调用 ${ready.map(engine => engine.name).join('、')} 采集真实回答，请稍候…`);
@@ -267,6 +268,79 @@ async function apiRunCollect() {
     await apiRefreshOverview(true);
     const failed = report.failed ? `，${report.failed} 条失败` : '';
     toast(`采集完成：成功 ${report.success} 条${failed}`, report.success ? 'success' : 'error');
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+/** 引擎密钥面板：密码框录入，保存即清空，接口只回掩码 */
+async function apiOpenEngineKeys() {
+  let engines = [];
+  try {
+    engines = await apiCall('/api/engines');
+  } catch (error) {
+    toast(error.message, 'error');
+    return;
+  }
+  const rows = engines.map(engine => {
+    const status = engine.configured
+      ? `<span class="status-pill success">已接入 ${esc(engine.masked || '')}</span>`
+      : '<span class="status-pill neutral">未配置</span>';
+    const source = engine.keySource === 'local' ? '本机密钥文件' : engine.keySource === 'config' ? '环境变量' : '—';
+    return `<div style="padding:14px 0;border-bottom:1px solid #eceef5">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+        <div><strong>${esc(engine.name)}</strong><small class="form-help" style="display:block">${esc(engine.model || '未指定模型')} · ${engine.search ? '支持联网检索，可返回引用源' : '不返回引用源'} · 来源 ${source}</small></div>
+        <div>${status}</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:10px">
+        <input class="input" type="password" data-engine-key="${esc(engine.id)}" placeholder="${engine.configured ? '替换为新密钥' : '粘贴 API Key'}" autocomplete="new-password" spellcheck="false" style="flex:1">
+        <button class="button small primary" data-action="save-engine-key" data-engine="${esc(engine.id)}">保存</button>
+        ${engine.configured ? `<button class="button small" data-action="verify-engine" data-engine="${esc(engine.id)}">测试连通</button>` : ''}
+        ${engine.keySource === 'local' ? `<button class="button small" data-action="clear-engine-key" data-engine="${esc(engine.id)}">清除</button>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+  openModal('引擎接入配置',
+    '密钥只写入本机文件：不入库、不进仓库、不进日志。保存后输入框立即清空，接口只回传掩码。',
+    `${rows}<p class="form-help" style="margin-top:14px">DeepSeek 的 API 不返回引用源，所以引用源构成会为空；换用通义千问并开启 enable_search 后，search_info 会自动落库为引用源。</p>`,
+    '<button class="button" data-action="close-modal">关闭</button>', true);
+}
+
+async function apiSaveEngineKey(id) {
+  const input = document.querySelector(`[data-engine-key="${id}"]`);
+  const value = input ? input.value.trim() : '';
+  // 先清空输入框，明文不留在 DOM 里
+  if (input) input.value = '';
+  if (!value) { toast('请先粘贴密钥', 'error'); return; }
+  if (value.length < 16) { toast('密钥长度不对，请确认复制完整', 'error'); return; }
+  try {
+    const saved = await apiCall(`/api/engines/${id}/key`, {
+      method: 'POST', body: JSON.stringify({ apiKey: value })
+    });
+    toast(`已保存，掩码 ${saved.masked}`, 'success');
+    await apiOpenEngineKeys();
+    if (state.brand) await apiRefreshOverview(true);
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+async function apiVerifyEngine(id) {
+  try {
+    toast('正在用当前密钥发一次最小请求…');
+    const result = await apiCall(`/api/engines/${id}/verify`, { method: 'POST' });
+    if (result.ok) toast(`连通正常：${result.latencyMs}ms，模型回复「${result.reply || ''}」`, 'success');
+    else toast(`连通失败：${result.error || '未知错误'}`, 'error');
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+async function apiClearEngineKey(id) {
+  try {
+    await apiCall(`/api/engines/${id}/key`, { method: 'DELETE' });
+    toast('已清除本机保存的密钥');
+    await apiOpenEngineKeys();
   } catch (error) {
     toast(error.message, 'error');
   }
