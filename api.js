@@ -116,15 +116,17 @@ async function apiLogin(event) {
 async function apiOpenBrand(brand) {
   const request = ++API.workspaceRequest;
   const query = `?brandId=${brand.id}`;
-  const [articles, questions, data] = await Promise.all([
+  const [articles, questions, data, overview] = await Promise.all([
     apiCall(`/api/articles${query}`), apiCall(`/api/questions${query}`),
-    canOperate() ? apiCall(`/api/orders${query}`) : null
+    canOperate() ? apiCall(`/api/orders${query}`) : null,
+    apiCall(`/api/overview${query}`).catch(() => null)
   ]);
   if (request !== API.workspaceRequest) return;
   state.brand = brand;
   state.chat = [];
   state.selectedDoc = 0;
   state.selectedChannels.clear();
+  state.overview = overview;
   API.questions = questions;
   API.orders = data?.orders || [];
   documents.splice(0, documents.length, ...articles.reverse().map(apiDocument));
@@ -233,6 +235,41 @@ async function apiResolveOrder(order, registered, url, note, confirmed) {
 
 function apiTextToHtml(text) {
   return String(text || '').split(/\n+/).filter(line => line.trim()).map(line => `<p>${esc(line)}</p>`).join('');
+}
+
+/** 重新拉取总览指标（真实聚合结果） */
+async function apiRefreshOverview(silent) {
+  if (!API.online || !state.brand) return;
+  try {
+    state.overview = await apiCall(`/api/overview?brandId=${state.brand.id}`);
+    render();
+    if (!silent) toast('指标已刷新');
+  } catch (error) {
+    if (!silent) toast(error.message, 'error');
+  }
+}
+
+/** 触发一次真实采集：调用已配置 API Key 的引擎，落库原始回答 */
+async function apiRunCollect() {
+  if (!state.brand) return;
+  try {
+    const engines = await apiCall('/api/engines');
+    const ready = engines.filter(engine => engine.configured);
+    if (!ready.length) {
+      toast('尚未配置任何引擎的 API Key，请先在 application.yml 中填写', 'error');
+      return;
+    }
+    toast(`正在调用 ${ready.map(engine => engine.name).join('、')} 采集真实回答，请稍候…`);
+    const report = await apiCall('/api/collect', {
+      method: 'POST',
+      body: JSON.stringify({ brandId: state.brand.id, limit: 3 })
+    });
+    await apiRefreshOverview(true);
+    const failed = report.failed ? `，${report.failed} 条失败` : '';
+    toast(`采集完成：成功 ${report.success} 条${failed}`, report.success ? 'success' : 'error');
+  } catch (error) {
+    toast(error.message, 'error');
+  }
 }
 
 document.getElementById('login-form').addEventListener('submit', apiLogin);

@@ -17,18 +17,86 @@ function renderOverview(){
 }
 
 function workspaceOverview() {
-  const results = API.questions.filter(question => !question.pendingCollection);
-  const average = key => results.length ? `${(results.reduce((sum, item) => sum + item[key], 0) / results.length).toFixed(1)}%` : '—';
-  const report = [
-    ['监控问题', API.questions.length], ['待采集', API.questions.length - results.length],
-    ['平均提及率（演示样本）', average('mentionRate')], ['平均 TOP3 推荐率（演示样本）', average('top3Rate')]
-  ];
-  const shortcut = (route, symbol, title, desc) => `<button type="button" class="card workspace-shortcut" data-route="${route}"><span class="metric-icon purple">${icon(symbol)}</span><span><strong>${title}</strong><small>${desc}</small></span>${icon('chevron')}</button>`;
-  return `${pageHeading(`${esc(state.brand.name)}工作台`, `${esc(API.user.displayName)}可查看当前品牌的数据和任务。`)}
-    <section class="grid grid-4">${report.map(([name, value]) => `<article class="card metric-card"><div class="metric-top">${name}</div><div class="metric-value">${value}</div></article>`).join('')}</section>
-    <section class="grid grid-3 mt-16">
-    ${shortcut('monitoring', 'radar', '监控问题', '查看已保存的问题与采集状态')}
-    ${shortcut('writing', 'edit', '稿件工作台', canEdit() ? '创建、保存和提交稿件' : '查看和审核稿件')}
-    ${canOperate() ? shortcut('distribution', 'send', '发布工单', '创建内部工单并登记处理结果') : shortcut('agent', 'agent', 'GEO Agent', '查询品牌数据和回答依据')}
-    </section>`;
+  const o = state.overview;
+  const actions = `${dateSelect()}<button class="button" data-action="refresh-overview">${icon('refresh')}刷新指标</button><button class="button primary" data-action="collect">${icon('play')}立即采集</button>`;
+  const heading = desc => pageHeading(`${esc(state.brand.name)}工作台`, desc, actions);
+
+  if (!o) {
+    return `${heading('正在读取真实采集数据…')}<article class="card"><div class="card-body"><p class="table-sub">指标加载中，请稍候。</p></div></article>`;
+  }
+
+  const metricMap = {};
+  (o.metrics || []).forEach(item => { metricMap[item.key] = item; });
+  const sample = Number(o.sampleSize) || 0;
+  const hasData = !!o.hasRealData;
+  const points = (o.trendPoints || []).map(p => Number(p.mentionRate));
+  const spark = points.length >= 2 ? points : null;
+
+  const deltaOf = key => {
+    const item = metricMap[key];
+    if (!o.hasComparison || !item) return '';
+    return `${item.delta > 0 ? '+' : ''}${item.delta}${item.unit === '%' ? '%' : ''}`;
+  };
+  const valueOf = key => {
+    const item = metricMap[key];
+    return (!item || !hasData) ? '—' : String(item.value);
+  };
+
+  const metrics = `<section class="grid grid-4">
+${metricCard('AI 可见性', valueOf('visibility'), '分', deltaOf('visibility'), 'eye', 'purple', spark, 'visibility')}
+${metricCard('品牌提及率', valueOf('mention'), '%', deltaOf('mention'), 'radar', 'teal', spark, 'mention')}
+${metricCard('TOP3 推荐率', valueOf('top3'), '%', deltaOf('top3'), 'trophy', 'orange', spark, 'top3')}
+${metricCard('口碑健康度', valueOf('health'), '分', deltaOf('health'), 'heart', 'blue', spark, 'health')}
+</section>`;
+
+  const trendInner = points.length >= 2
+    ? lineChart([{ color: '#635bff', data: points }], (o.trendPoints || []).map(p => p.date.slice(5)), 100)
+    : `<p class="table-sub">当前只有 ${points.length} 个采样日。连续两天以上采集后趋势图会自动展开，这里不做任何插值。</p>`;
+  const trend = `<article class="card"><div class="card-header"><div><h2 class="card-title">提及率趋势</h2><p class="card-subtitle">按采集日聚合 · ${points.length} 个采样日</p></div></div><div class="card-body${points.length >= 2 ? ' chart-wrap' : ''}">${trendInner}</div></article>`;
+
+  const palette = ['#635bff', '#0f9f8f', '#3478f6', '#ed8b32', '#8b5cf6'];
+  const engineRows = (o.engines || []).map((e, i) => {
+    const score = Number(e.score) || 0;
+    return `<div class="engine-row">${engineLogo(e.name)}<div><div class="engine-name"><span>${esc(e.name)}</span><small>${i === 0 ? '表现最佳' : ''}</small></div><div class="engine-bar"><i style="width:${Math.max(3, Math.min(100, score))}%;background:${palette[i % palette.length]}"></i></div></div><strong class="engine-score">${score}</strong></div>`;
+  }).join('');
+  const engineCard = `<article class="card"><div class="card-header"><div><h2 class="card-title">引擎可见性</h2><p class="card-subtitle">各平台真实回答的聚合表现</p></div></div><div class="card-body">${engineRows ? `<div class="engine-list">${engineRows}</div>` : '<p class="table-sub">尚未采集任何引擎数据。</p>'}</div></article>`;
+
+  const compRows = (o.competitors || []).map((c, i) => `<tr><td><span class="rank-number ${i < 3 ? 'top' : ''}">${c.rank}</span><span class="table-title">${esc(c.name)}</span>${c.self ? '<span class="recommend-tag">本品</span>' : ''}</td><td><strong>${c.visibility}%</strong></td><td>${c.mention}</td><td>${c.hasData ? '已出现' : '未出现'}</td></tr>`).join('');
+  const competitorCard = `<article class="card"><div class="card-header"><div><h2 class="card-title">品牌竞争格局</h2><p class="card-subtitle">同一批回答中各品牌的声量占比</p></div></div><div class="table-wrap"><table><thead><tr><th>排名 / 品牌</th><th>声量份额</th><th>被提及次数</th><th>采集状态</th></tr></thead><tbody>${compRows || '<tr><td colspan="4" class="table-sub">尚未采集数据</td></tr>'}</tbody></table></div></article>`;
+
+  const channels = o.channels || [];
+  const totalRefs = channels.reduce((sum, c) => sum + (Number(c.count) || 0), 0);
+  let acc = 0;
+  const segments = channels.map((c, i) => {
+    const from = acc;
+    acc = Math.min(100, acc + (Number(c.share) || 0));
+    return `${palette[i % palette.length]} ${from}% ${acc}%`;
+  }).join(',');
+  const donutInner = channels.length
+    ? `<div class="donut-layout"><div class="donut" style="background:conic-gradient(${segments})"><div class="donut-center"><strong>${totalRefs}</strong><small>总引用次数</small></div></div><div class="donut-legend">${channels.map((c, i) => `<div class="donut-legend-row"><span><i style="background:${palette[i % palette.length]}"></i>${esc(c.type)}</span><strong>${c.share}%</strong></div>`).join('')}</div></div>`
+    : '<p class="table-sub">尚未解析到引用源。回答中出现的链接与引擎检索结果会记录在这里。</p>';
+  const sourceCard = `<article class="card"><div class="card-header"><div><h2 class="card-title">引用源构成</h2><p class="card-subtitle">共追踪到 ${totalRefs} 次有效引用</p></div></div><div class="card-body">${donutInner}</div></article>`;
+
+  const coverageCard = `<article class="card"><div class="card-header"><div><h2 class="card-title">采集覆盖</h2><p class="card-subtitle">真实调用与样本量</p></div><span class="status-pill ${sample ? 'success' : ''}"><i></i>${sample ? '运行中' : '待采集'}</span></div><div class="card-body"><div class="grid grid-3"><div><strong style="font-size:20px">${o.questionCount || 0}</strong><small class="table-sub">监控问题</small></div><div><strong style="font-size:20px">${(o.engines || []).length}</strong><small class="table-sub">已采集引擎</small></div><div><strong style="font-size:20px">${sample}</strong><small class="table-sub">本期答案样本</small></div></div></div></article>`;
+
+  const insights = [];
+  if (!hasData) {
+    insights.push(['info', 'var(--primary-soft)', 'var(--primary)', '尚无采集样本', '点击右上角「立即采集」，系统会真实调用已配置的引擎。采集完成后本页所有指标均由真实回答算出。', 'monitoring']);
+  } else {
+    const mention = Number(metricMap.mention?.value) || 0;
+    const top3 = Number(metricMap.top3?.value) || 0;
+    const health = Number(metricMap.health?.value) || 0;
+    if (mention > top3) insights.push(['alert', 'var(--red-soft)', 'var(--red)', '被提及但未进首选位', `提及率 ${mention}% 高于 TOP3 推荐率 ${top3}%，说明品牌常被提到却没有进入首选推荐。`, 'insights']);
+    if (top3 < 30) insights.push(['target', 'var(--primary-soft)', 'var(--primary)', '推荐位次有提升空间', `TOP3 推荐率 ${top3}%，低于 30%。可优先优化高价值问题的答案结构。`, 'insights']);
+    if (health < 70) insights.push(['shield', 'var(--teal-soft)', 'var(--teal)', '口碑健康度偏低', `健康度 ${health} 分，负面或中性提及占比偏高，建议回到引用源核对。`, 'insights']);
+    if (!insights.length) insights.push(['check', 'var(--teal-soft)', 'var(--teal)', '各项指标处于健康区间', `样本 ${sample} 条，提及率 ${mention}%，TOP3 ${top3}%，健康度 ${health} 分。`, 'insights']);
+  }
+  const insightCard = `<article class="card"><div class="card-header"><div><h2 class="card-title">数据洞察</h2><p class="card-subtitle">基于 ${sample} 条真实回答自动判定</p></div><span class="status-pill purple">规则引擎</span></div><div class="card-body"><div class="insight-list">${insights.map(x => `<div class="insight-item" data-route="${x[5]}"><span class="insight-mark" style="background:${x[1]};color:${x[2]}">${icon(x[0])}</span><div class="insight-copy"><strong>${x[3]}</strong><p>${x[4]}</p></div>${icon('chevron')}</div>`).join('')}</div></div></article>`;
+
+  const loop = [['monitoring', '01', '中立监测', '排名 · 口碑 · 引用源'], ['insights', '02', '洞察分析', '诊断 · 话题 · 竞品'], ['writing', '03', '循证写作', '事实可核验的稿件'], ['distribution', '04', '精准发稿', '高采信渠道分发'], ['attribution', '05', '效果归因', '引用回流 · ROI 复盘']];
+  const loopCard = `<article class="card"><div class="card-header"><div><h2 class="card-title">GEO 优化闭环</h2><p class="card-subtitle">从数据发现问题，以效果验证每一次优化</p></div><span class="status-pill ${sample ? 'success' : ''}"><i></i>${sample ? '运行正常' : '待采集'}</span></div><div class="loop-strip">${loop.filter(x => routeAllowed(x[0])).map(x => `<button class="loop-step" data-route="${x[0]}"><span class="loop-number">${x[1]}</span><strong>${x[2]}</strong><small>${x[3]}</small></button>`).join('')}</div></article>`;
+
+  const note = `<div class="demo-note mt-16">${icon('info')}本页指标由真实采集的回答聚合得出，样本 ${sample} 条。${o.hasComparison ? '环比为与上一等长周期的真实对比。' : '尚无上一周期数据，暂不显示环比。'}</div>`;
+
+  return `${heading(`数据截至 ${new Date().toLocaleString('zh-CN')} · 样本 ${sample} 条`)}${metrics}<div class="main-grid">${trend}${engineCard}</div><div class="mt-16">${loopCard}</div><div class="main-grid equal-grid"><div class="stack">${insightCard}${competitorCard}</div><div class="stack">${sourceCard}${coverageCard}</div></div>${note}`;
 }
