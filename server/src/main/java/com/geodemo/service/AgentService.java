@@ -39,13 +39,16 @@ public class AgentService {
     private static final Pattern REVIEW_GUIDE = Pattern.compile("^(?:请问[，,]?\\s*)?(?:如何|怎么|怎样)提交审核[?？。]?$");
     private static final Pattern KNOWLEDGE_QUESTION = Pattern.compile("什么是|是什么|什么意思|指什么|什么格式|支持.{0,20}兼容|(?:怎么|怎样)(?:算|计算|理解|解释|看|选|做|写|走|操作|提交|接入)|如何(?:计算|理解|解释|查看|选|判断|提交|操作|复测|接入)|区别|流程|规范|口径|规则|方法|解释一下");
     private static final Pattern CHANNEL = Pattern.compile("渠道|单价|预算");
-    private static final Pattern REVIEW = Pattern.compile("待审核|待审稿|审核队列|稿件.*等(?:我|着)?审核");
+    private static final Pattern REVIEW = Pattern.compile("待审核|待审稿|审核队列|(?:稿件|稿子).*等(?:我|着)?审核|还有.{0,5}(?:篇|份).{0,4}没审|还有哪些稿[件子].{0,8}没审|稿[件子].{0,8}没审");
+    private static final Pattern ARTICLE_STATUS = Pattern.compile("已通过|审核通过|已退回|被退回|草稿|稿[件子](?:列表|清单|状态)|(?:有哪些|几篇|几份).{0,8}稿[件子]");
     private static final Pattern DRAFT = Pattern.compile("初稿|写稿|写一篇|生成.{0,10}稿");
     private static final Pattern DIAGNOSE = Pattern.compile("下降|下滑|异常|诊断|波动");
     private static final Pattern OVERVIEW = Pattern.compile("监测|监控|概览|提及率|推荐率|可见性|可见度");
-    private static final Pattern PENDING = Pattern.compile("待采集|还没采集|尚未采集|没有.{0,5}回答|未入库");
-    private static final Pattern SOURCES = Pattern.compile("引用信源|引用来源|引用了哪些|哪些信源|引用记录|引用域名|信源排行");
-    private static final Pattern PLAN = Pattern.compile("优化(?:计划|任务|清单|方案|建议|优先级)|关键词补齐|下一步.{0,4}(?:做什么|怎么优化)");
+    private static final Pattern PENDING = Pattern.compile("待采集|还没采集|尚未采集|还没.{0,5}(?:回答|采到|结果)|没有.{0,5}回答|未入库|没跑过");
+    private static final Pattern QUESTION_LIST = Pattern.compile("监[测控].{0,6}(?:哪些问题|什么问题|问题清单|问题列表)|(?:哪些问题|什么问题).{0,6}(?:在监[测控]|正在跟踪)|(?:正在|目前|现在)跟踪.{0,4}(?:哪些|什么)|配置了.{0,4}(?:哪些|什么|几条).{0,4}问题");
+    private static final Pattern LATEST_ANSWER = Pattern.compile("(?:最近|最新|上一次|上一条|刚才|最后一次).{0,12}(?:回答|答复|采集记录|采集结果|采集时间|模型)|(?:引擎|模型).{0,8}(?:怎么答|怎么回|回答了什么|说了什么)|(?:回答|答复|采集记录).{0,6}(?:最近|最新|上一次)");
+    private static final Pattern SOURCES = Pattern.compile("引用信源|引用来源|引用了哪些|引用了什么|哪些信源|引用记录|引用域名|信源排行|(?:引用|参考)了.{0,4}(?:网站|网页|链接)");
+    private static final Pattern PLAN = Pattern.compile("优化(?:计划|任务|清单|方案|建议|优先级)|关键词补齐|下一步.{0,6}(?:做什么|怎么做|怎么优化)|(?:先|优先).{0,4}(?:做什么|处理哪|优化哪|改哪)");
     private static final Pattern KEYWORD_SEPARATOR = Pattern.compile(",");
     private static final Pattern QUERY_SEPARATORS = Pattern.compile("[\\s\\p{P}]+");
 
@@ -137,8 +140,10 @@ public class AgentService {
         if (matches(SENSITIVE, prompt) && !REVIEW_GUIDE.matcher(prompt).matches()) {
             return new Result("敏感操作", "需人工处理", "此任务需要人工处理。工单和审核请从对应业务页面复核后确认；付款与对外发送请交由负责人处理。未产生业务变更。", List.of());
         }
-        if (matches(UNSUPPORTED, prompt) || brands.findAll().stream().anyMatch(brand ->
-                !brand.id.equals(brandId) && prompt.contains(brand.name))) {
+        String lowerPrompt = prompt.toLowerCase(Locale.ROOT);
+        if (matches(UNSUPPORTED, prompt) || brands.findAll().stream().filter(brand -> !brand.id.equals(brandId))
+                .flatMap(brand -> CollectionService.aliasesOf(brand).stream())
+                .anyMatch(alias -> lowerPrompt.contains(alias.toLowerCase(Locale.ROOT)))) {
             return unavailable("范围检查", "当前只能依据「" + brandName + "」工作台的样本与资料回答。这个任务超出了可用数据范围，请由业务负责人补充依据后处理。");
         }
         var knowledgeAnswer = lookUpKnowledge(brandId, prompt);
@@ -146,12 +151,21 @@ public class AgentService {
         if (matches(PLAN, prompt)) return optimizationPlan(brandId, brandName, matches(DRAFT, prompt));
         if (matches(PENDING, prompt)) return pendingQuestions(brandId, brandName);
         if (matches(SOURCES, prompt)) return sourceOverview(brandId, brandName);
-        if (matches(REVIEW, prompt)) return reviewQueue(brandId, brandName);
+        if (matches(LATEST_ANSWER, prompt)) return latestAnswer(brandId, prompt);
+        if (matches(REVIEW, prompt)) return articleList(brandId, brandName, "待审核");
+        if (!matches(DRAFT, prompt) && matches(ARTICLE_STATUS, prompt)) {
+            var statuses = List.of("已通过", "已退回", "草稿");
+            var status = statuses.stream().filter(prompt::contains).findFirst().orElse(null);
+            if (prompt.contains("审核通过")) status = "已通过";
+            if (prompt.contains("被退回")) status = "已退回";
+            return articleList(brandId, brandName, status);
+        }
         if (matches(CHANNEL, prompt)) return recommendChannels(brandId, brandName);
         if (matches(DRAFT, prompt)) return monitoring(brandId, brandName, "循证初稿");
         if (matches(DIAGNOSE, prompt)) return monitoring(brandId, brandName, "排名诊断");
+        if (matches(QUESTION_LIST, prompt)) return questionList(brandId);
         if (matches(OVERVIEW, prompt)) return monitoring(brandId, brandName, "监测概览");
-        return unavailable("范围检查", "当前资料里没有可回答这个问题的依据。可查询监测、引用信源、优化计划、稿件状态，或从「品牌知识库」选一个条目提问。");
+        return unavailable("范围检查", "当前工作台没有足够的依据。可以问正在跟踪哪些问题、最近一条采集回答、稿件状态，或查看「品牌知识库」。");
     }
 
     private Result lookUpKnowledge(Long brandId, String prompt) {
@@ -162,12 +176,13 @@ public class AgentService {
             var entry = exact.get();
             return new Result("知识库问答", "已回答", entry.excerpt, List.of(knowledgeEvidence(entry)));
         }
-        if (!matches(KNOWLEDGE_QUESTION, prompt)) return null;
+        boolean asksForExplanation = matches(KNOWLEDGE_QUESTION, prompt);
 
         var matching = entries.stream()
                 .filter(entry -> entry.keywords != null)
                 .filter(entry -> KEYWORD_SEPARATOR.splitAsStream(entry.keywords)
-                        .map(this::normalize).anyMatch(term -> !term.isEmpty() && query.contains(term)))
+                        .map(this::normalize).anyMatch(term -> !term.isEmpty() && (query.equals(term)
+                                || asksForExplanation && query.contains(term))))
                 .toList();
         // “GEO” 也出现在具体业务问题里，只在没有更具体的主题时返回定义。
         var specific = matching.stream().filter(entry -> !"GEO".equals(entry.code)).toList();
@@ -182,17 +197,51 @@ public class AgentService {
         return text == null ? "" : QUERY_SEPARATORS.matcher(text.toLowerCase(Locale.ROOT)).replaceAll("");
     }
 
-    private Result reviewQueue(Long brandId, String brandName) {
-        var pending = articles.findByBrandIdOrderByIdAsc(brandId).stream()
-                .filter(article -> "待审核".equals(article.status)).toList();
+    private Result articleList(Long brandId, String brandName, String status) {
+        var items = articles.findByBrandIdOrderByIdAsc(brandId).stream()
+                .filter(article -> status == null || status.equals(article.status)).toList();
         var evidence = new ArrayList<Evidence>();
         addKnowledge(evidence, brandId, "REVIEW");
-        var shown = pending.stream().limit(20).toList();
+        var shown = items.stream().limit(20).toList();
         shown.forEach(article -> evidence.add(articleEvidence(article)));
-        String summary = brandName + "有 " + pending.size() + " 篇待审核稿件。";
-        String titles = shown.stream().map(article -> "- " + article.title).collect(Collectors.joining("\n"));
-        if (pending.size() > shown.size()) titles += "\n其余请在循证写作工作台查看。";
-        return new Result("待审核稿件", "已回答", summary + (titles.isEmpty() ? "" : "\n" + titles), evidence);
+        String task = status == null ? "稿件状态" : status + "稿件";
+        String summary = brandName + "有 " + items.size() + " 篇" + (status == null ? "" : status) + "稿件。";
+        String titles = shown.stream().map(article -> "- " + article.title + "（" + article.status + "）")
+                .collect(Collectors.joining("\n"));
+        if (items.size() > shown.size()) titles += "\n其余请在循证写作工作台查看。";
+        return new Result(task, "已回答", summary + (titles.isEmpty() ? "" : "\n" + titles), evidence);
+    }
+
+    private Result questionList(Long brandId) {
+        var data = monitoringData(brandId);
+        var counted = data.stats.stream().collect(Collectors.toMap(stat -> stat.question.id, QuestionStat::sample));
+        var evidence = data.questions.stream().limit(20).map(question -> {
+            int count = counted.getOrDefault(question.id, 0);
+            return new Evidence("监控问题", question.id, question.text, count > 0 ? "已采集 " + count + " 条回答" : "待采集");
+        }).toList();
+        String listing = evidence.stream().map(item -> "\n- " + item.title + "（" + item.excerpt + "）")
+                .collect(Collectors.joining());
+        String remaining = data.questions.size() > evidence.size() ? "\n其余问题可在中立监测查看。" : "";
+        return new Result("监控问题清单", "已回答", "当前品牌配置了 " + data.questions.size()
+                + " 条监控问题。" + listing + remaining, evidence);
+    }
+
+    private Result latestAnswer(Long brandId, String prompt) {
+        var data = monitoringData(brandId);
+        String query = normalize(prompt);
+        var namedQuestions = data.questions.stream().filter(question -> query.contains(normalize(question.text))).toList();
+        if (namedQuestions.size() > 1 || (namedQuestions.isEmpty() && prompt.matches(".*[「“].*[」”].*"))) {
+            return unavailable("最近采集回答", "请贴上中立监测里的完整问题，或直接问「最近一条采集回答是什么？」查看当前品牌的最新记录。");
+        }
+        var answers = namedQuestions.isEmpty() ? data.answers : answersForQuestion(data, namedQuestions.getFirst().id);
+        if (answers.isEmpty()) return unavailable("最近采集回答", "当前范围没有成功入库的回答。请在中立监测完成采集。");
+
+        var answer = answers.getFirst();
+        String source = answer.demoSeed ? "演示样本" : "API 采集";
+        String excerpt = shorten(answer.rawAnswer, 600);
+        return new Result("最近采集回答", "已回答", "问题｜" + answer.promptText + "\n来源｜" + source + " · "
+                + answer.engine + " · " + answer.model + "\n采集时间｜" + answer.collectedAt + "\n\n" + excerpt,
+                List.of(rawAnswerEvidence(answer, 600)));
     }
 
     private Result recommendChannels(Long brandId, String brandName) {
@@ -308,10 +357,7 @@ public class AgentService {
                 .limit(3).toList();
         var evidence = new ArrayList<Evidence>();
         evidence.add(questionEvidence(target));
-        samples.stream().limit(2).forEach(answer -> evidence.add(new Evidence("原始回答", answer.id,
-                answer.engine + " · " + answer.model + " · " + answer.collectedAt,
-                (answer.demoSeed ? "演示样本 · " : "API 采集 · ")
-                        + answer.rawAnswer.substring(0, Math.min(answer.rawAnswer.length(), 280)))));
+        samples.stream().limit(2).forEach(answer -> evidence.add(rawAnswerEvidence(answer, 280)));
         addKnowledge(evidence, brandId, "OPTIMIZE");
         sources.forEach(citation -> evidence.add(citationEvidence(citation, sampleIds)));
         var collectedDomains = sources.stream().filter(citation -> !sampleIds.contains(citation.responseId))
@@ -387,6 +433,16 @@ public class AgentService {
         String source = demoAnswerIds.contains(citation.responseId) ? "演示引用" : "采集引用";
         return new Evidence(source, citation.id, citation.domain,
                 "原始回答 #" + citation.responseId + " · " + citation.url);
+    }
+
+    private Evidence rawAnswerEvidence(PromptResponse answer, int limit) {
+        return new Evidence("原始回答", answer.id, answer.engine + " · " + answer.model + " · " + answer.collectedAt,
+                (answer.demoSeed ? "演示样本 · " : "API 采集 · ") + shorten(answer.rawAnswer, limit));
+    }
+
+    private String shorten(String text, int limit) {
+        int end = text.offsetByCodePoints(0, Math.min(limit, text.codePointCount(0, text.length())));
+        return end == text.length() ? text : text.substring(0, end) + "…";
     }
 
     /**

@@ -688,6 +688,27 @@ tbody tr:hover { background: #f8fafd; }
 button.document-item { width: 100%; text-align: left; }
 .agent-prompt-list { display: grid; gap: 8px; }
 .agent-knowledge-prompt { margin-top: 8px; }
+.agent-chat .message-bubble { min-width: 0; overflow-wrap: anywhere; }
+.agent-chat .chat-message.user .message-bubble { white-space: pre-wrap; }
+.agent-chat .chat-scroll { overflow-anchor: none; }
+.agent-chat .chat-send:disabled, .agent-prompt-list .prompt-card:disabled { opacity: .55; cursor: default; }
+.agent-waiting { display: flex; align-items: center; gap: 9px; color: var(--muted); }
+.agent-progress { display: inline-flex; gap: 3px; }
+.agent-progress i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--primary);
+  animation: agent-progress-fade .9s ease-in-out infinite alternate;
+}
+.agent-progress i:nth-child(2) { animation-delay: .15s; }
+.agent-progress i:nth-child(3) { animation-delay: .3s; }
+@keyframes agent-progress-fade { from { opacity: .3; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .agent-progress i { animation: none; }
+}
+.agent-reply { margin-top: 6px; }
+.agent-show-full { margin-top: 8px; }
 body:not(.offline-preview) .usage-card,
 body:not(.offline-preview) .notification-button { display: none; }
 .agent-result details { margin: 10px 0; }
