@@ -1,5 +1,6 @@
 const API = {
-  localDemo: location.protocol === 'file:', online: false, user: null, csrf: null,
+  /* file:// 直接打开即进入离线演示；也可在地址后加 ?demo=1 强制离线，便于用本地服务器预览或答辩兜底 */
+  localDemo: location.protocol === 'file:' || new URLSearchParams(location.search).get('demo') === '1', online: false, user: null, csrf: null,
   orders: [], questions: [], workspaceRequest: 0, pending: false
 };
 
