@@ -19,3 +19,6 @@ bin/
 
 # 本地 Agent 工作区数据
 .workbuddy/
+
+# 本地验收截图
+shots/

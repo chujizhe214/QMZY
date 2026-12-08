@@ -1,7 +1,7 @@
 const API = {
   /* file:// 直接打开即进入离线演示；也可在地址后加 ?demo=1 强制离线，便于用本地服务器预览或答辩兜底 */
   localDemo: location.protocol === 'file:' || new URLSearchParams(location.search).get('demo') === '1', online: false, user: null, csrf: null,
-  orders: [], questions: [], workspaceRequest: 0, pending: false
+  orders: [], questions: [], workspaceRequest: 0, pending: false, brandStats: new Map()
 };
 
 async function apiCall(path, options = {}) {
@@ -84,6 +84,11 @@ async function apiBootstrap() {
     profile.querySelector('.user-avatar').textContent = user.displayName.slice(0, 1);
     profile.querySelector('strong').textContent = user.displayName;
     profile.querySelector('small').textContent = user.username;
+    // 计费没有接后端，就别在侧栏摆一个像真的余额：离线演示保留数字，在线一律显示未接入
+    const usage = document.querySelector('.usage-card');
+    usage.querySelector('.usage-title small').textContent = '演示环境';
+    usage.querySelector('.usage-value').innerHTML = '<strong>—</strong><span>未接入计费</span>';
+    usage.querySelector('.progress-track').hidden = true;
     document.getElementById('login-screen').hidden = true;
     document.getElementById('app').hidden = false;
     apiBadge('已连接 · 项目演示环境', true);
@@ -140,8 +145,44 @@ async function apiOpenBrand(brand) {
   render();
 }
 
-/** 重新拉取引用与原始回答（采集完成后调用），驱动洞察与归因页 */
-async function apiRefreshSources(silent) {
+/** 新建品牌工作台：后端建 brand + 初始监控问题，并把授权挂到当前账号名下 */
+async function apiCreateBrand(button) {
+  const value = id => (document.getElementById(id)?.value || '').trim();
+  const name = value('new-brand-name');
+  if (!name) {
+    toast('请填写品牌名称', 'error');
+    document.getElementById('new-brand-name')?.focus();
+    return;
+  }
+  const payload = {
+    name,
+    industry: value('new-brand-industry'),
+    aliases: value('new-brand-aliases'),
+    questions: value('new-brand-questions').split('\n').map(line => line.trim()).filter(Boolean)
+  };
+  await apiAction(button, async () => {
+    const brand = await apiCall('/api/brands', { method: 'POST', body: JSON.stringify(payload) });
+    brands.push(brand);
+    closeModal();
+    await apiOpenBrand(brand);
+    await apiLoadBrandStats();
+    navigate('workspaces');
+    const extra = payload.questions.length ? `，含 ${payload.questions.length} 条监控问题` : '';
+    toast(`品牌工作台「${brand.name}」已创建${extra}`);
+  });
+}
+
+/** 工作台列表要显示每个品牌的真实指标：逐品牌拉一次 overview，没有采集数据时后端返回 0，不补假数值 */
+async function apiLoadBrandStats() {
+  if (!API.online || !brands.length) return;
+  const list = brands.slice();
+  const stats = await Promise.all(list.map(brand =>
+    apiCall(`/api/overview?brandId=${brand.id}`).catch(() => null)));
+  API.brandStats = new Map(list.map((brand, index) => [brand.id, stats[index]]));
+  if (state.route === 'workspaces') render();
+}
+
+/** 重新拉取引用与原始回答（采集完成后调用），驱动洞察与归因页 */async function apiRefreshSources(silent) {
   if (!API.online || !state.brand) return;
   const query = `?brandId=${state.brand.id}`;
   try {

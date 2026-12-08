@@ -10,6 +10,20 @@ function showSearch(){
   const items=Object.entries(routeMeta).filter(([route]) => routeAllowed(route)).map(([r,m])=>`<button class="command-item" data-route="${r}" data-search-row="${m[1]}"><span class="metric-icon purple">${icon(navSections.flatMap(s=>s.items).find(i=>i[0]===r)?.[1]||'dashboard')}</span><span><strong>${m[1]}</strong><small>${m[0]}</small></span><small>跳转</small></button>`).join('');
   openModal('全局搜索','快速访问功能、报告或稿件',`<div class="command-search"><span>${icon('search')}</span><input id="global-search" placeholder="输入关键词…" data-action="global-search" autocomplete="off"></div><div class="command-results" id="command-results"><div class="command-label">功能导航</div>${items}<div class="command-label">最近内容</div><button class="command-item" data-action="go-latest-doc" data-search-row="敏感肌屏障修护 稿件"><span class="metric-icon teal">${icon('file')}</span><span><strong>敏感肌屏障修护需要多久？</strong><small>循证稿件 · 今天 10:24</small></span><small>打开</small></button></div>`);
 }
+function showAddWorkspace(){
+  if (!API.online) {
+    openModal('添加品牌工作台', '离线界面演示不保存新工作台',
+      `<p class="form-help" style="font-size:12px;line-height:1.9">当前是 <strong>离线界面演示</strong>（file:// 或 ?demo=1），没有后端可用，新建的品牌无法落库。<br>用 <code>http://127.0.0.1:8080</code> 并用演示账号登录后，这里会变成可填写的表单。</p>`,
+      '<button class="button primary" data-action="close-modal">知道了</button>');
+    return;
+  }
+  const body = `<div class="form-group"><label class="form-label" for="new-brand-name">品牌名称 <small>必填</small></label><input class="input" id="new-brand-name" maxlength="40" placeholder="例如 薇诺娜" autocomplete="off"><div class="form-help">回答里出现的品牌名会按这里识别提及，重名会被拒绝</div></div>
+    <div class="form-row"><div class="form-group"><label class="form-label" for="new-brand-industry">所属行业</label><input class="input" id="new-brand-industry" maxlength="40" placeholder="例如 功效护肤" autocomplete="off"></div><div class="form-group"><label class="form-label" for="new-brand-aliases">品牌别名 <small>选填</small></label><input class="input" id="new-brand-aliases" maxlength="200" placeholder="薇诺娜,薇诺娜舒敏" autocomplete="off"></div></div>
+    <div class="form-group"><label class="form-label" for="new-brand-questions">初始监控问题 <small>每行一条，最多 100 条</small></label><textarea class="textarea" id="new-brand-questions" rows="4" placeholder="敏感肌精华怎么选？&#10;皮肤屏障受损用什么护肤品？"></textarea><div class="form-help">留空也能创建，之后在「精准监测」里补充；填了问题就能直接发起真实采集</div></div>
+    <div class="risk-card" style="border-left-color:var(--blue);background:var(--blue-soft)"><strong>独立数据空间</strong><p>新工作台的采集结果、稿件与工单与其他品牌隔离，授权只挂在当前账号下。</p></div>`;
+  openModal('添加品牌工作台', '填写品牌信息即可创建独立数据空间，并与当前账号共享积分钱包', body,
+    '<button class="button" data-action="close-modal">取消</button><button class="button primary" data-action="create-brand">创建并切换</button>');
+}
 function showMonitorConfig(){
   if (API.online) {
     if (!canOperate()) return;
@@ -50,8 +64,8 @@ function showPublishConfirm(){
       `<label class="form-label" for="publish-article">审核通过的稿件</label><select class="select" id="publish-article">${options}</select>
       <div class="evidence-card mt-16">${selected.map(channel => `<div class="cart-summary-row"><span>${esc(channel.name)}</span><strong>¥${money(channel.price)}</strong></div>`).join('')}
       <div class="cart-summary-row total"><span>预计费用</span><strong>¥${money(total)}</strong></div></div>
-      <label class="check-card"><input type="checkbox" class="checkbox" id="publish-confirmed">确认稿件、渠道和预计费用</label>`,
-      '<button class="button" data-action="close-modal">取消</button><button class="button primary" data-action="confirm-publish">创建工单</button>');
+      <label class="check-card"><input type="checkbox" class="checkbox" id="publish-confirmed" data-change="confirm-gate" data-target="publish-submit">确认稿件、渠道和预计费用</label>`,
+      '<button class="button" data-action="close-modal">取消</button><button class="button primary" id="publish-submit" data-action="confirm-publish" disabled>创建工单</button>');
     return;
   }
   const selected=channels.filter(c=>state.selectedChannels.has(c.id)),total=selected.reduce((s,c)=>s+c.price,0);
@@ -98,6 +112,6 @@ function showOrderDialog(order) {
     <label class="form-label" for="order-result">处理结果</label><select class="select" id="order-result"><option value="register">登记发布链接</option><option value="cancel">作废工单</option></select></div>
     <div class="form-group"><label class="form-label" for="order-url">发布链接（登记时必填）</label><input class="input" id="order-url" type="url" maxlength="2048"></div>
     <div class="form-group"><label class="form-label" for="order-note">说明（作废时必填）</label><textarea class="textarea" id="order-note" rows="3" maxlength="500"></textarea></div>
-    <label class="check-card"><input type="checkbox" class="checkbox" id="order-confirmed">确认处理结果</label>`,
-    `<button class="button" data-action="close-modal">关闭</button><button class="button primary" data-action="resolve-order" data-id="${order.id}">确认处理</button>`);
+    <label class="check-card"><input type="checkbox" class="checkbox" id="order-confirmed" data-change="confirm-gate" data-target="order-submit">确认处理结果</label>`,
+    `<button class="button" data-action="close-modal">关闭</button><button class="button primary" id="order-submit" data-action="resolve-order" data-id="${order.id}" disabled>确认处理</button>`);
 }

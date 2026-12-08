@@ -30,7 +30,7 @@ function workspaceWritingEditor() {
   const doc = documents[state.selectedDoc];
   const newButton = canEdit() ? `<button class="button primary" data-action="new-writing">${icon('plus')}新建稿件</button>` : '';
   const heading = pageHeading('循证写作', '编辑保存并提交稿件，品牌运营审核通过后可创建发布工单。', newButton);
-  if (!doc) return `${heading}<div class="card empty-state"><p>当前品牌暂无稿件。</p></div>`;
+  if (!doc) return `${heading}<div class="card empty-state"><p>当前品牌还没有稿件。</p><p class="form-help">${canEdit() ? '点右上角「新建稿件」创建第一篇，填写正文后才能提交审核。' : '稿件由编辑创建并提交审核，审核通过后会出现在这里。'}</p></div>`;
   const editable = canEdit() && ['草稿', '已退回'].includes(doc.status);
   const controls = editable
     ? '<button class="button small" data-action="save-draft">保存草稿</button><button class="button small primary" data-action="submit-review">提交审核</button>'
