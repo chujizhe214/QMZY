@@ -79,7 +79,14 @@ public class MetricsService {
         long pos = sentiment.getOrDefault("positive", 0L);
         long neu = sentiment.getOrDefault("neutral", 0L);
         long neg = sentiment.getOrDefault("negative", 0L);
-        double health = sample == 0 ? 0 : round((pos * 1.0 + neu * 0.6) * 100.0 / sample);
+
+        // 口碑健康度只在「确实提到了品牌」的回答上计算，且分子分母同口径：
+        // 未被提及的回答情感天然是 neutral，若混进来会让从未出现的品牌也拿到 60 分，
+        // 也会让健康度超过 100。没有露出就没有口碑可言，故 separate 统计。
+        List<PromptResponse> mentionedOnly = ok.stream().filter(PromptResponse::mentioned).toList();
+        long mPos = mentionedOnly.stream().filter(r -> "positive".equals(r.sentiment)).count();
+        long mNeu = mentionedOnly.stream().filter(r -> r.sentiment == null || "neutral".equals(r.sentiment)).count();
+        double health = mentioned == 0 ? 0 : round((mPos * 1.0 + mNeu * 0.6) * 100.0 / mentioned);
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("brandId", brandId);
@@ -127,10 +134,12 @@ public class MetricsService {
             prevTop3 = round(prevTop3Count * 100.0 / prevSample);
             prevVisibility = round(prevMention * 0.6 + prevTop3 * 0.4);
 
-            long prevPos = prevOk.stream().filter(r -> "positive".equals(r.sentiment)).count();
-            long prevNeu = prevOk.stream()
+            List<PromptResponse> prevMentionedOnly = prevOk.stream().filter(PromptResponse::mentioned).toList();
+            long prevPos = prevMentionedOnly.stream().filter(r -> "positive".equals(r.sentiment)).count();
+            long prevNeu = prevMentionedOnly.stream()
                     .filter(r -> r.sentiment == null || "neutral".equals(r.sentiment)).count();
-            prevHealth = round((prevPos * 1.0 + prevNeu * 0.6) * 100.0 / prevSample);
+            prevHealth = prevMentionedOnly.isEmpty() ? 0
+                    : round((prevPos * 1.0 + prevNeu * 0.6) * 100.0 / prevMentionedOnly.size());
         }
 
         body.put("previousSampleSize", prevOk.size());
