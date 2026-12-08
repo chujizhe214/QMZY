@@ -11,7 +11,7 @@ import com.geodemo.repo.QuestionRepository;
 import com.geodemo.service.AnswerAnalyzer;
 import com.geodemo.service.ProbeResult;
 import org.springframework.boot.CommandLineRunner;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
@@ -35,7 +35,7 @@ import java.util.Map;
  */
 @Component
 @Order(20)
-@ConditionalOnProperty(name = "geodemo.demo-samples", havingValue = "true")
+@ConditionalOnExpression("${geodemo.demo-samples:false} && !${geodemo.defense-mode:false}")
 public class DemoSampleSeeder implements CommandLineRunner {
 
     /** 每个引擎每天采集一条，覆盖最近这些天，够画出趋势 */

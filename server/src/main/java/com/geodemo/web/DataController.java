@@ -11,6 +11,7 @@ import com.geodemo.repo.ChannelRepository;
 import com.geodemo.repo.PromptResponseRepository;
 import com.geodemo.repo.QuestionRepository;
 import com.geodemo.service.WorkspaceAccess;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -40,22 +41,24 @@ public class DataController {
     private final ArticleRepository articles;
     private final PromptResponseRepository responses;
     private final WorkspaceAccess access;
+    private final boolean defenseMode;
 
     public DataController(BrandRepository brands, QuestionRepository questions, ChannelRepository channels,
                           ArticleRepository articles, PromptResponseRepository responses,
-                          WorkspaceAccess access) {
+                          WorkspaceAccess access, @Value("${geodemo.defense-mode:false}") boolean defenseMode) {
         this.brands = brands;
         this.questions = questions;
         this.channels = channels;
         this.articles = articles;
         this.responses = responses;
         this.access = access;
+        this.defenseMode = defenseMode;
     }
 
     @GetMapping("/bootstrap")
     public Map<String, Object> bootstrap() {
         List<Brand> available = brands();
-        return Map.of("brands", available, "channels", channels.findAll());
+        return Map.of("brands", available, "channels", channels.findAll(), "defenseMode", defenseMode);
     }
 
     @GetMapping("/brands")

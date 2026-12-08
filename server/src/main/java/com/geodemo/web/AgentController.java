@@ -29,5 +29,10 @@ public class AgentController {
         return agent.history(brandId);
     }
 
+    @GetMapping("/knowledge")
+    public List<AgentService.Evidence> knowledge(@RequestParam Long brandId) {
+        return agent.knowledgeBase(brandId);
+    }
+
     public record ChatRequest(Long brandId, String message) { }
 }

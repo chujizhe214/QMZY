@@ -1,6 +1,5 @@
 const API = {
-  /* file:// 直接打开即进入离线演示；也可在地址后加 ?demo=1 强制离线，便于用本地服务器预览或答辩兜底 */
-  localDemo: location.protocol === 'file:' || new URLSearchParams(location.search).get('demo') === '1', online: false, user: null, csrf: null,
+  localDemo: location.protocol === 'file:', online: false, defenseMode: false, user: null, csrf: null,
   orders: [], questions: [], workspaceRequest: 0, pending: false
 };
 
@@ -24,6 +23,7 @@ function apiBrandId() { return state.brand?.id; }
 function canOperate() { return API.localDemo || API.user?.role === 'OPERATOR'; }
 function canEdit() { return API.localDemo || API.user?.role === 'EDITOR'; }
 function routeAllowed(route) {
+  if (API.defenseMode && ['commerce', 'diagnosis', 'workspaces'].includes(route)) return false;
   return canOperate() || ['overview', 'monitoring', 'writing', 'agent'].includes(route);
 }
 
@@ -34,6 +34,7 @@ function apiBadge(text, online) {
 
 function apiShowLogin(message = '') {
   API.online = false;
+  API.defenseMode = false;
   API.user = null;
   API.csrf = null;
   API.workspaceRequest++;
@@ -57,6 +58,7 @@ function apiShowLogin(message = '') {
 
 async function apiBootstrap() {
   if (API.localDemo) {
+    document.body.classList.add('offline-preview');
     document.getElementById('app').hidden = false;
     render();
     apiBadge('离线界面演示', false);
@@ -71,6 +73,7 @@ async function apiBootstrap() {
     }
     API.user = user;
     API.csrf = csrf;
+    API.defenseMode = data.defenseMode === true;
     brands.splice(0, brands.length, ...data.brands);
     channels.splice(0, channels.length, ...data.channels.map(channel => ({
       ...channel, rate: channel.publishRate,
@@ -86,7 +89,7 @@ async function apiBootstrap() {
     profile.querySelector('small').textContent = user.username;
     document.getElementById('login-screen').hidden = true;
     document.getElementById('app').hidden = false;
-    apiBadge('已连接 · 项目演示环境', true);
+    apiBadge(API.defenseMode ? '已连接 · 实际采集' : '已连接 · 项目演示环境', true);
   } catch (error) {
     apiShowLogin(error.status === 401 ? '' : '工作台连接失败，请检查后端与数据库后重试。');
   }
@@ -187,8 +190,10 @@ async function apiAction(button, action) {
   }
 }
 
-async function apiCreateArticle(title) {
-  const article = await apiCall('/api/articles', { method: 'POST', body: JSON.stringify({ brandId: apiBrandId(), title }) });
+async function apiCreateArticle(title, agentLogId) {
+  const brandId = apiBrandId();
+  const article = await apiCall('/api/articles', { method: 'POST', body: JSON.stringify({ brandId, title, agentLogId }) });
+  if (apiBrandId() !== brandId) return;
   documents.unshift(apiDocument(article));
   state.selectedDoc = 0;
   state.writingTab = '稿件工作台';
@@ -225,7 +230,7 @@ async function apiReviewArticle(doc, approved, note) {
   apiReplaceDocument(article);
   closeModal();
   render();
-  toast(approved ? '审核通过，可以创建发布工单' : '稿件已退回编辑');
+  toast(approved ? '审核已通过' : '稿件已退回编辑');
 }
 
 async function apiSaveQuestions(texts) {
@@ -273,8 +278,9 @@ async function apiRefreshOverview(silent) {
 }
 
 /** 触发一次真实采集：调用已配置 API Key 的引擎，落库原始回答 */
-async function apiRunCollect() {
+async function apiRunCollect(questionId) {
   if (!state.brand) return;
+  const brandId = apiBrandId();
   try {
     const engines = await apiCall('/api/engines');
     const ready = engines.filter(engine => engine.configured);
@@ -286,15 +292,38 @@ async function apiRunCollect() {
     toast(`正在调用 ${ready.map(engine => engine.name).join('、')} 采集真实回答，请稍候…`);
     const report = await apiCall('/api/collect', {
       method: 'POST',
-      body: JSON.stringify({ brandId: state.brand.id, limit: 3 })
+      body: JSON.stringify({ brandId, limit: 3, questionIds: questionId ? [questionId] : undefined })
     });
-    await apiRefreshOverview(true);
-    await apiRefreshSources(true);
+    if (apiBrandId() !== brandId) return;
+    const query = `?brandId=${brandId}`;
+    const [questions, overview, citationData, responseData] = await Promise.all([
+      apiCall(`/api/questions${query}`), apiCall(`/api/overview${query}`),
+      apiCall(`/api/citations${query}`), apiCall(`/api/responses${query}&limit=100`)
+    ]);
+    if (apiBrandId() !== brandId) return;
+    API.questions = questions;
+    state.overview = overview;
+    state.citations = citationData;
+    state.responses = responseData;
+    render();
     const failed = report.failed ? `，${report.failed} 条失败` : '';
     toast(`采集完成：成功 ${report.success} 条${failed}`, report.success ? 'success' : 'error');
   } catch (error) {
     toast(error.message, 'error');
   }
+}
+
+async function showCollectedResponses(questionId) {
+  const brandId = apiBrandId();
+  const result = await apiCall(`/api/responses?brandId=${brandId}&questionId=${questionId}&limit=10`);
+  if (apiBrandId() !== brandId) return;
+  const rows = result.items.map(item => `<details class="evidence-card">
+    <summary>#${item.id} · ${esc(item.engine)} · ${esc(item.model)} · ${esc(displayTime(item.collectedAt))}</summary>
+    ${item.error ? `<p>${esc(item.error)}</p>` : apiTextToHtml(item.answer)}
+    ${item.citations.length ? `<p>记录到 ${item.citations.length} 个引用链接</p>${item.citations.map(ref => `<p>${esc(ref.url)}</p>`).join('')}` : ''}
+    </details>`);
+  openModal('监控问题原始回答', '', rows.join('') || '<p>当前问题暂无采集记录。</p>',
+    '<button class="button" data-action="close-modal">关闭</button>', true);
 }
 
 /** 引擎密钥面板：密码框录入，保存即清空，接口只回掩码 */

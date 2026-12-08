@@ -36,7 +36,7 @@ function renderMonitoring(){
 }
 
 function workspaceMonitoring() {
-  const action = canOperate() ? `<span style="display:inline-flex;gap:8px"><button class="button" data-action="engine-settings">${icon('key')}引擎接入</button><button class="button primary" data-action="monitor-config">${icon('plus')}配置监控</button></span>` : '';
+  const action = canOperate() ? `<button class="button" data-action="engine-settings">${icon('key')}引擎接入</button><button class="button primary" data-action="monitor-config">${icon('plus')}配置监控</button>` : '';
   const rows = API.questions.map(question => {
     const seeds = Number(question.seedSample) || 0;
     const reals = Number(question.realSample) || 0;
@@ -50,11 +50,12 @@ function workspaceMonitoring() {
     const basis = question.pendingCollection ? '' : `<small class="table-sub">${reals > 0 ? reals + ' 真实' : ''}${reals > 0 && seeds > 0 ? ' / ' : ''}${seeds > 0 ? seeds + ' 演示' : ''}</small>`;
     return `<tr data-search-row="${esc(question.text)}">
     <td><strong class="table-title">${esc(question.text)}</strong><small class="table-sub">${esc(question.category)}</small></td>
-    <td>${question.pendingCollection ? '—' : question.avgRank}</td><td>${question.pendingCollection ? '—' : `${question.mentionRate}%`}</td>
+    <td>${question.avgRank > 0 ? question.avgRank : '—'}</td><td>${question.pendingCollection ? '—' : `${question.mentionRate}%`}</td>
     <td>${question.pendingCollection ? '—' : `${question.top3Rate}%`}</td>
-    <td>${label}${basis}</td></tr>`;
+    <td>${label}${basis}</td><td><button class="table-action" data-action="collected-responses" data-id="${question.id}">原始回答</button>
+    ${canOperate() ? `<button class="table-action" data-action="collect" data-id="${question.id}">采集</button>` : ''}</td></tr>`;
   }).join('');
   return `${pageHeading('中立监测', '按品牌维护监控问题，查看每个问题的采集状态与由回答聚合出的指标。', action)}
     <article class="card"><div class="card-body"><div class="toolbar"><div class="search-input"><input class="input" data-action="row-search" placeholder="搜索监控问题" aria-label="搜索监控问题"></div><div class="spacer"></div><span class="form-help">共 ${API.questions.length} 条问题</span></div>
-    ${rows ? `<div class="table-wrap"><table><thead><tr><th>问题</th><th>平均排名</th><th>提及率</th><th>TOP3 推荐率</th><th>结果状态</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty-state">当前品牌暂无监控问题。</div>'}</div></article>`;
+    ${rows ? `<div class="table-wrap"><table><thead><tr><th>问题</th><th>平均排名</th><th>提及率</th><th>TOP3 推荐率</th><th>结果状态</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty-state">当前品牌暂无监控问题。</div>'}</div></article>`;
 }

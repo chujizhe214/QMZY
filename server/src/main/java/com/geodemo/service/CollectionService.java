@@ -67,7 +67,7 @@ public class CollectionService {
 
         List<MonitorQuestion> targets = resolveQuestions(brandId, questionIds, limit);
         if (targets.isEmpty()) {
-            throw new IllegalStateException("该品牌下没有可采集的问题，请先添加监测问题");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "该品牌下没有可采集的问题，请先添加监测问题");
         }
 
         List<EngineProperties.Engine> engines = resolveEngines(engineIds);
@@ -221,11 +221,13 @@ public class CollectionService {
     private List<MonitorQuestion> resolveQuestions(Long brandId, List<Long> questionIds, Integer limit) {
         int max = (limit == null || limit <= 0) ? 3 : Math.min(limit, 20);
         if (questionIds != null && !questionIds.isEmpty()) {
-            List<MonitorQuestion> picked = new ArrayList<>();
-            for (MonitorQuestion question : questions.findAllById(questionIds)) {
-                if (brandId.equals(question.brandId)) {
-                    picked.add(question);
-                }
+            if (questionIds.size() > 20 || questionIds.stream().anyMatch(java.util.Objects::isNull)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "每次可选择 1–20 条监控问题");
+            }
+            var ids = new LinkedHashSet<>(questionIds);
+            var picked = questions.findAllById(ids);
+            if (picked.size() != ids.size() || picked.stream().anyMatch(question -> !brandId.equals(question.brandId))) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "监控问题不存在于当前品牌");
             }
             return picked;
         }
