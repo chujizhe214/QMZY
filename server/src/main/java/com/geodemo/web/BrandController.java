@@ -73,7 +73,14 @@ public class BrandController {
                 name.substring(0, 1), palette[0], palette[1], texts.size(), 0);
         brand.aliases = normalizeAliases(request.aliases());
         brand = brands.save(brand);
-        access.attachBrand(brand.id);
+
+        // 竞品只作为「竞争格局」的被比对对象：不挂到账号名下，因此不会出现在工作台切换器里，
+        // 也不需要为它准备监控问题。只有品牌声量统计会用到它。
+        if (!Boolean.TRUE.equals(request.competitor())) {
+            access.attachBrand(brand.id);
+        } else {
+            return brand;
+        }
 
         if (!texts.isEmpty()) {
             Long brandId = brand.id;
@@ -131,5 +138,6 @@ public class BrandController {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
     }
 
-    public record CreateBrandRequest(String name, String industry, String aliases, List<String> questions) { }
+    public record CreateBrandRequest(String name, String industry, String aliases,
+                                     List<String> questions, Boolean competitor) { }
 }

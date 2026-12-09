@@ -9,6 +9,7 @@ import MetricCard from '@/components/MetricCard.vue'
 import LineChart from '@/components/LineChart.vue'
 import Icon from '@/components/Icon.vue'
 import EngineKeysModal from '@/components/modals/EngineKeysModal.vue'
+import AddCompetitorModal from '@/components/modals/AddCompetitorModal.vue'
 
 const router = useRouter()
 const busy = ref(false)
@@ -220,8 +221,10 @@ async function collect() {
           <div class="card-header">
             <div>
               <h2 class="card-title"><Icon name="barChart" :size="16" />品牌竞争格局</h2>
-              <p class="card-subtitle">同一批回答中各品牌的声量占比</p>
+              <p class="card-subtitle">同一批回答中各品牌的声量占比 · 只比对同行业已录入品牌</p>
             </div>
+            <button v-if="canOperate()" class="button small" type="button"
+                    @click="openModal(AddCompetitorModal)"><Icon name="plus" />添加竞品</button>
           </div>
           <div class="table-wrap">
             <table>

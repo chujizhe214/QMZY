@@ -1,8 +1,9 @@
 <script setup>
-import { closeModal } from '@/ui'
-import { openBrand, state } from '@/store'
+import { closeModal, openModal } from '@/ui'
+import { canOperate, openBrand, state } from '@/store'
 import ModalShell from '../ModalShell.vue'
 import Icon from '../Icon.vue'
+import AddWorkspaceModal from './AddWorkspaceModal.vue'
 
 async function choose(brand) {
   if (brand.id === state.brand?.id) { closeModal(); return }
@@ -26,5 +27,10 @@ async function choose(brand) {
         <Icon :name="brand.name === state.brand?.name ? 'check' : 'chevron'" />
       </button>
     </div>
+    <template v-if="canOperate()" #footer>
+      <button class="button" type="button" @click="openModal(AddWorkspaceModal)">
+        <Icon name="plus" />添加品牌工作台
+      </button>
+    </template>
   </ModalShell>
 </template>

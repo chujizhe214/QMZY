@@ -285,6 +285,21 @@ export async function createBrand(payload) {
   return brand
 }
 
+/** 添加竞品品牌：只进入「竞争格局」的比对集合，不创建新工作台，也不切换当前品牌 */
+export async function addCompetitor(payload) {
+  if (state.demo) {
+    toast('离线演示不落库；从后端登录后可添加竞品', 'error')
+    return null
+  }
+  const brand = await apiCall('/api/brands', {
+    method: 'POST',
+    body: JSON.stringify({ ...payload, competitor: true, questions: [] })
+  })
+  await refreshOverview(true)
+  toast(`竞品「${brand.name}」已加入竞争格局比对`)
+  return brand
+}
+
 /* ---------------- 采集 ---------------- */
 
 export async function runCollect(questionId) {
