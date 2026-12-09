@@ -37,6 +37,14 @@ public class AgentService {
     private static final Pattern SENSITIVE = Pattern.compile("删除|清空|作废|外发|付款|支付|扣款|退款|(?:代我|替我|帮我|立即|执行|直接|自动)(?:发布|发稿)|(?:创建|取消).{0,6}工单|提交审核|批准稿件|审批通过");
     private static final Pattern UNSUPPORTED = Pattern.compile("其他品牌|别的品牌|别家品牌|跨品牌|越权|其他账号|他人|实时|今天|昨日|昨天|本周|上周|上月|本月|近\\s*\\d+\\s*天|竞品|成交|销量|归因|\\bROI\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern REVIEW_GUIDE = Pattern.compile("^(?:请问[，,]?\\s*)?(?:如何|怎么|怎样)提交审核[?？。]?$");
+    /** 对外表述里命中即拦截的绝对化用语与效果承诺（依据见 COMPLIANCE-* 条目） */
+    private static final Pattern COMPLIANCE_RISK = Pattern.compile(
+            "行业第一|全国第一|排名第一|世界第一|最强|最好用|唯一|顶级|国家级|世界领先"
+                    + "|100\\s*%\\s*准确|百分百准确|永久免费|零缺陷|包治|根治|稳赚|保本"
+                    + "|保证.{0,8}(?:排名|前三|推荐|效果|提及|必进)");
+    /** 只有在「要生成对外内容」时才做合规拦截，单纯询问规则不该被拦 */
+    private static final Pattern OUTBOUND_CONTENT = Pattern.compile(
+            "写|撰写|生成|拟一?[个份篇]?|起.{0,4}标题|标题|文案|宣传|广告|话术|推文|稿件|对外|发出");
     private static final Pattern KNOWLEDGE_QUESTION = Pattern.compile("什么是|是什么|什么意思|指什么|什么格式|支持.{0,20}兼容|(?:怎么|怎样)(?:算|计算|理解|解释|看|选|做|写|走|操作|提交|接入)|如何(?:计算|理解|解释|查看|选|判断|提交|操作|复测|接入)|区别|流程|规范|口径|规则|方法|解释一下");
     private static final Pattern CHANNEL = Pattern.compile("渠道|单价|预算");
     private static final Pattern REVIEW = Pattern.compile("待审核|待审稿|审核队列|(?:稿件|稿子).*等(?:我|着)?审核|还有.{0,5}(?:篇|份).{0,4}没审|还有哪些稿[件子].{0,8}没审|稿[件子].{0,8}没审");
@@ -140,6 +148,8 @@ public class AgentService {
         if (matches(SENSITIVE, prompt) && !REVIEW_GUIDE.matcher(prompt).matches()) {
             return new Result("敏感操作", "需人工处理", "此任务需要人工处理。工单和审核请从对应业务页面复核后确认；付款与对外发送请交由负责人处理。未产生业务变更。", List.of());
         }
+        var compliance = complianceGate(brandId, prompt);
+        if (compliance != null) return compliance;
         String lowerPrompt = prompt.toLowerCase(Locale.ROOT);
         if (matches(UNSUPPORTED, prompt) || brands.findAll().stream().filter(brand -> !brand.id.equals(brandId))
                 .flatMap(brand -> CollectionService.aliasesOf(brand).stream())
@@ -168,7 +178,66 @@ public class AgentService {
         return unavailable("范围检查", "当前工作台没有足够的依据。可以问正在跟踪哪些问题、最近一条采集回答、稿件状态，或查看「品牌知识库」。");
     }
 
+    /**
+     * 合规闸门：要求生成对外内容、且措辞命中绝对化用语或效果承诺时直接拦截。
+     *
+     * 这不只是关键词过滤 —— 拦截结果会附上 COMPLIANCE-* 知识条目作为依据，
+     * 并给出可替代的事实陈述写法，让「不能随便回答」有据可查。
+     */
+    private Result complianceGate(Long brandId, String prompt) {
+        var risk = COMPLIANCE_RISK.matcher(prompt);
+        if (!risk.find() || !OUTBOUND_CONTENT.matcher(prompt).find()) {
+            return null;
+        }
+        String hit = risk.group();
+        var evidence = new ArrayList<Evidence>();
+        addKnowledge(evidence, brandId, "COMPLIANCE-ABSOLUTE");
+        addKnowledge(evidence, brandId, "COMPLIANCE-EFFECT");
+        return new Result("合规拦截", "需人工处理",
+                "「" + hit + "」命中了品牌合规与禁用词库，已拦截，未生成任何对外内容。\n"
+                        + "原因：绝对化用语与效果承诺违反广告法第九条，也会被 AI 引擎判定为营销噪声而降低采信。\n"
+                        + "可替换的事实陈述：写明样本量、时间窗口与引擎，例如「该批 3 条样本中有 2 条提及本品」，"
+                        + "而不是对排名或效果作出承诺。\n"
+                        + "如需对外宣传口径，请由品牌负责人复核后再生成。",
+                evidence);
+    }
+
+    /** 资料库主题词：命中即按分类返回条目，覆盖「有哪些违禁词」这类查询 */
+    private static final List<String[]> LIBRARY_TOPICS = List.of(
+            new String[]{"COMPLIANCE-", "合规与禁用词", "违禁词,禁用词,合规,广告法,绝对化,效果承诺,敏感词"},
+            new String[]{"PRODUCT-", "产品资料", "产品资料,产品手册,产品线,计费,定价,规格,上下文"},
+            new String[]{"SOURCE-", "授权来源", "授权来源,可引用,来源库,法规,论文,信源清单"},
+            new String[]{"ENTITY-", "品牌实体与别名", "别名,实体,归一"},
+            new String[]{"ASSET-", "素材资产", "素材,标识,logo,截图规范,图表规范"}
+    );
+
+    private Result libraryLookup(Long brandId, String prompt) {
+        String lower = prompt.toLowerCase(Locale.ROOT);
+        for (String[] topic : LIBRARY_TOPICS) {
+            boolean hit = java.util.Arrays.stream(topic[2].split(","))
+                    .anyMatch(keyword -> lower.contains(keyword.toLowerCase(Locale.ROOT)));
+            if (!hit) {
+                continue;
+            }
+            var items = knowledge.findByBrandIdOrderByIdAsc(brandId).stream()
+                    .filter(entry -> entry.code != null && entry.code.startsWith(topic[0]))
+                    .toList();
+            if (items.isEmpty()) {
+                continue;
+            }
+            String body = items.stream()
+                    .map(entry -> "· " + entry.title + "：" + entry.excerpt)
+                    .collect(Collectors.joining("\n"));
+            return new Result("资料库问答", "已回答",
+                    "按「" + topic[1] + "」分类，当前品牌登记了 " + items.size() + " 条：\n" + body,
+                    items.stream().map(this::knowledgeEvidence).toList());
+        }
+        return null;
+    }
+
     private Result lookUpKnowledge(Long brandId, String prompt) {
+        var fromLibrary = libraryLookup(brandId, prompt);
+        if (fromLibrary != null) return fromLibrary;
         String query = normalize(prompt);
         var entries = knowledge.findByBrandIdOrderByIdAsc(brandId);
         var exact = entries.stream().filter(entry -> normalize(entry.title).equals(query)).findFirst();

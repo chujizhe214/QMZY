@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  agentKnowledge, articleEvidence, canEdit, canOperate, saveArticle, state, submitArticle
+  articleEvidence, canEdit, canOperate, knowledgeLibrary, saveArticle, state, submitArticle
 } from '@/store'
 import { openModal, toast } from '@/ui'
 import PageHeading from '@/components/PageHeading.vue'
@@ -94,54 +94,76 @@ const planDays = [
   { day: '周日', date: '11/22', tasks: [] }
 ]
 
-// 只有「品牌知识库」真正接了后端（knowledge_entry 表，Agent 也用它做依据）。
-// 其余五项没有对应存储，因此不再显示编造的数量，统一如实标注「未接入」。
-const knowledgeEntries = ref([])
-const knowledgeLoading = ref(false)
+// 六个资料库分类都有真实条目（knowledge_entry 表，按 code 前缀归类）。
+// 计数与条目全部来自后端，界面不再写死 36/18/128 这类数字。
+const LIBRARY_ICONS = {
+  BRAND: 'book', PRODUCT: 'file', COMPLIANCE: 'shield', SOURCE: 'link', ENTITY: 'users', ASSET: 'image'
+}
+const library = ref(null)
+const libraryLoading = ref(false)
 
-async function loadKnowledge() {
-  if (!state.online || knowledgeLoading.value) return
-  knowledgeLoading.value = true
+async function loadLibrary() {
+  if (!state.online || libraryLoading.value) return
+  libraryLoading.value = true
   try {
-    knowledgeEntries.value = await agentKnowledge()
+    library.value = await knowledgeLibrary()
   } catch (error) {
-    /* 拉取失败时保持空列表，卡片会显示「未接入」而不是假数字 */
+    /* 拉取失败时保持空数据，卡片显示「未接入」而不是假数字 */
     console.error(error)
   } finally {
-    knowledgeLoading.value = false
+    libraryLoading.value = false
   }
 }
 
-const knowledgeCount = computed(() => knowledgeEntries.value.length)
+// 内容规划三张卡的统计：全部按当前工作台的真实稿件与监测问题计算，
+// 没有对应数据源的（内容模板）如实标注未接入。
+const planStats = computed(() => {
+  const docs = state.documents || []
+  const done = docs.filter(item => item.status === '已通过' || item.status === '已发布').length
+  const gaps = (state.questions || []).filter(q => !q.pendingCollection && q.top3Rate < 100).length
+  return {
+    total: docs.length,
+    done,
+    rate: docs.length ? Math.round(done * 100 / docs.length) : 0,
+    gaps
+  }
+})
 
-const assets = computed(() => [
-  ['book', '品牌知识库', '统一维护品牌介绍、产品矩阵与核心话术。',
-    knowledgeCount.value ? `${knowledgeCount.value} 个条目` : (knowledgeLoading.value ? '读取中…' : '暂无条目'),
-    knowledgeCount.value ? '已接入' : '未接入'],
-  ['file', '产品资料库', '产品手册、成分资料与授权检测文件。', '未接入', '—'],
-  ['shield', '合规与禁用词', '广告禁用词、敏感表达与行业合规规范。', '未接入', '—'],
-  ['link', '授权来源库', '可引用的事实来源与外部授权资料。', '未接入', '—'],
-  ['users', '品牌实体与别名', '品牌简称、产品别名及实体归一规则。', '未接入', '—'],
-  ['image', '素材资产库', '产品图片、视频与已授权视觉素材。', '未接入', '—']
-])
+const assets = computed(() => {
+  const categories = library.value?.categories || []
+  if (!categories.length) {
+    return [['book', '品牌资料库', '登录后端后可查看真实条目。', libraryLoading.value ? '读取中…' : '未接入', '—', null]]
+  }
+  return categories.map(category => [
+    LIBRARY_ICONS[category.key] || 'book',
+    category.label,
+    category.hint,
+    `${category.count} 个条目`,
+    category.count ? '已接入' : '暂无',
+    category.key
+  ])
+})
 
-function openAsset(name) {
-  if (name === '品牌知识库') {
-    if (!state.online) { openModal(SimpleInfoModal, { title: name, message: '离线演示模式不读取知识库，从后端登录后可查看真实条目。' }); return }
-    openModal(KnowledgeModal, { entries: knowledgeEntries.value })
+function openAsset(key) {
+  if (!state.online) {
+    openModal(SimpleInfoModal, { title: '品牌资料库', message: '离线演示模式不读取资料库，从后端登录后可查看真实条目。' })
     return
   }
-  openModal(SimpleInfoModal, {
-    title: name,
-    message: '这一项还没有接入后端存储，当前只有界面占位。已接入的是「品牌知识库」，它同时是智能体回答的依据来源。'
+  if (!key) return
+  const category = (library.value?.categories || []).find(item => item.key === key)
+  if (!category) return
+  openModal(KnowledgeModal, {
+    title: category.label,
+    hint: category.hint,
+    entries: category.items
   })
 }
 
 // 切到资料库标签时再拉一次，保证新入库的条目能立刻看到
 watch(() => state.writingTab, tab => {
-  if (tab === '品牌资料库') loadKnowledge()
+  if (tab === '品牌资料库') loadLibrary()
 })
-loadKnowledge()
+loadLibrary()
 </script>
 
 <template>
@@ -229,19 +251,19 @@ loadKnowledge()
 
     <section class="grid grid-3 mt-16">
       <article class="card metric-card">
-        <div class="metric-top"><span>本月计划</span><span class="metric-icon purple"><Icon name="calendar" /></span></div>
-        <div class="metric-value" style="margin-top:12px">24<small>篇</small></div>
-        <p class="card-subtitle">已完成 14 篇 · 完成率 58%</p>
+        <div class="metric-top"><span>工作台稿件</span><span class="metric-icon purple"><Icon name="calendar" /></span></div>
+        <div class="metric-value" style="margin-top:12px">{{ planStats.total }}<small>篇</small></div>
+        <p class="card-subtitle">已完成 {{ planStats.done }} 篇 · 完成率 {{ planStats.rate }}%</p>
       </article>
       <article class="card metric-card">
         <div class="metric-top"><span>高优先级选题</span><span class="metric-icon orange"><Icon name="target" /></span></div>
-        <div class="metric-value" style="margin-top:12px">6<small>个</small></div>
-        <p class="card-subtitle">来自排名异常与信源缺口</p>
+        <div class="metric-value" style="margin-top:12px">{{ planStats.gaps }}<small>个</small></div>
+        <p class="card-subtitle">来自未进前三推荐位的问题</p>
       </article>
       <article class="card metric-card">
         <div class="metric-top"><span>内容模板</span><span class="metric-icon teal"><Icon name="file" /></span></div>
-        <div class="metric-value" style="margin-top:12px">12<small>套</small></div>
-        <p class="card-subtitle">问答块 · 科普 · 选购指南</p>
+        <div class="metric-value" style="margin-top:12px">未接入</div>
+        <p class="card-subtitle">模板库尚未建立，暂不显示数量</p>
       </article>
     </section>
 
@@ -276,7 +298,7 @@ loadKnowledge()
         <h3>{{ asset[1] }}</h3>
         <p>{{ asset[2] }}</p>
         <div class="asset-meta"><span>{{ asset[3] }}</span><span>{{ asset[4] }}</span></div>
-        <button class="button small soft mt-16" type="button" @click="openAsset(asset[1])">
+        <button class="button small soft mt-16" type="button" @click="openAsset(asset[5])">
           管理资料<Icon name="chevron" />
         </button>
       </article>

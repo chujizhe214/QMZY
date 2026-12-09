@@ -563,6 +563,11 @@ export async function agentKnowledge() {
   return apiCall(`/api/agent/knowledge?brandId=${state.brand.id}`)
 }
 
+/** 资料库分类视图：六个卡片各自的条目与计数 */
+export async function knowledgeLibrary() {
+  return apiCall(`/api/agent/knowledge/library?brandId=${state.brand.id}`)
+}
+
 export async function agentHistory() {
   return apiCall(`/api/agent/history?brandId=${state.brand.id}`)
 }
