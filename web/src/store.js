@@ -540,7 +540,9 @@ export async function sendAgent(text, retryTurn) {
   if (!state.online) { toast('请登录后使用智能体', 'error'); return }
 
   const turn = retryTurn ?? chat.length + 1
-  const message = { role: 'agent', pending: true }
+  // 必须用 reactive 包装：chat 是 reactive 数组，但直接改原始对象会绕过 Proxy，
+  // 异步返回后赋值 answer/pending 不会触发视图更新，界面会一直停在"正在查询…"。
+  const message = reactive({ role: 'agent', pending: true })
   if (retryTurn == null) {
     chat.push({ role: 'user', text: content }, message)
   } else {

@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  articleEvidence, canEdit, canOperate, saveArticle, state, submitArticle
+  agentKnowledge, articleEvidence, canEdit, canOperate, saveArticle, state, submitArticle
 } from '@/store'
 import { openModal, toast } from '@/ui'
 import PageHeading from '@/components/PageHeading.vue'
@@ -12,6 +12,7 @@ import NewWritingModal from '@/components/modals/NewWritingModal.vue'
 import ReviewModal from '@/components/modals/ReviewModal.vue'
 import ArticleEvidenceModal from '@/components/modals/ArticleEvidenceModal.vue'
 import SimpleInfoModal from '@/components/modals/SimpleInfoModal.vue'
+import KnowledgeModal from '@/components/modals/KnowledgeModal.vue'
 
 const router = useRouter()
 const TABS = ['稿件工作台', '内容规划', '品牌资料库']
@@ -82,6 +83,7 @@ async function openEvidence() {
   }
 }
 
+// 这套周计划是界面样例：固定排期写死在代码里，不代表真实排期
 const planDays = [
   { day: '周一', date: '11/16', tasks: [{ text: '成分机制科普', state: '已发布', tone: 'teal' }] },
   { day: '周二', date: '11/17', tasks: [{ text: '屏障修护周期', state: '待审核' }] },
@@ -92,19 +94,54 @@ const planDays = [
   { day: '周日', date: '11/22', tasks: [] }
 ]
 
-const assets = [
-  ['book', '品牌知识库', '统一维护品牌介绍、产品矩阵与核心话术。', '36 个条目', '今日更新'],
-  ['file', '产品资料库', '产品手册、成分资料与授权检测文件。', '18 份文件', '昨日更新'],
-  ['shield', '合规与禁用词', '广告禁用词、敏感表达与行业合规规范。', '128 条规则', '11-15 更新'],
-  ['link', '授权来源库', '可引用的事实来源与外部授权资料。', '24 个来源', '11-14 更新'],
-  ['users', '品牌实体与别名', '品牌简称、产品别名及实体归一规则。', '42 个实体', '11-12 更新'],
-  ['image', '素材资产库', '产品图片、视频与已授权视觉素材。', '86 项素材', '11-10 更新']
-]
+// 只有「品牌知识库」真正接了后端（knowledge_entry 表，Agent 也用它做依据）。
+// 其余五项没有对应存储，因此不再显示编造的数量，统一如实标注「未接入」。
+const knowledgeEntries = ref([])
+const knowledgeLoading = ref(false)
 
-const openAsset = name => openModal(SimpleInfoModal, {
-  title: name,
-  message: '此处可维护资料条目、授权范围、更新时间与使用权限。资料库未接入后端存储，当前为界面演示。'
+async function loadKnowledge() {
+  if (!state.online || knowledgeLoading.value) return
+  knowledgeLoading.value = true
+  try {
+    knowledgeEntries.value = await agentKnowledge()
+  } catch (error) {
+    /* 拉取失败时保持空列表，卡片会显示「未接入」而不是假数字 */
+    console.error(error)
+  } finally {
+    knowledgeLoading.value = false
+  }
+}
+
+const knowledgeCount = computed(() => knowledgeEntries.value.length)
+
+const assets = computed(() => [
+  ['book', '品牌知识库', '统一维护品牌介绍、产品矩阵与核心话术。',
+    knowledgeCount.value ? `${knowledgeCount.value} 个条目` : (knowledgeLoading.value ? '读取中…' : '暂无条目'),
+    knowledgeCount.value ? '已接入' : '未接入'],
+  ['file', '产品资料库', '产品手册、成分资料与授权检测文件。', '未接入', '—'],
+  ['shield', '合规与禁用词', '广告禁用词、敏感表达与行业合规规范。', '未接入', '—'],
+  ['link', '授权来源库', '可引用的事实来源与外部授权资料。', '未接入', '—'],
+  ['users', '品牌实体与别名', '品牌简称、产品别名及实体归一规则。', '未接入', '—'],
+  ['image', '素材资产库', '产品图片、视频与已授权视觉素材。', '未接入', '—']
+])
+
+function openAsset(name) {
+  if (name === '品牌知识库') {
+    if (!state.online) { openModal(SimpleInfoModal, { title: name, message: '离线演示模式不读取知识库，从后端登录后可查看真实条目。' }); return }
+    openModal(KnowledgeModal, { entries: knowledgeEntries.value })
+    return
+  }
+  openModal(SimpleInfoModal, {
+    title: name,
+    message: '这一项还没有接入后端存储，当前只有界面占位。已接入的是「品牌知识库」，它同时是智能体回答的依据来源。'
+  })
+}
+
+// 切到资料库标签时再拉一次，保证新入库的条目能立刻看到
+watch(() => state.writingTab, tab => {
+  if (tab === '品牌资料库') loadKnowledge()
 })
+loadKnowledge()
 </script>
 
 <template>
@@ -169,11 +206,14 @@ const openAsset = name => openModal(SimpleInfoModal, {
       <div class="card-header">
         <div>
           <h3 class="card-title">本周内容排期</h3>
-          <p class="card-subtitle">选题由监测缺口与问题优先级自动驱动</p>
+          <p class="card-subtitle">规划思路：选题由监测缺口与问题优先级驱动，先补「未被推荐」的高价值问题</p>
         </div>
         <button class="button small primary" type="button" @click="openModal(NewWritingModal)">
           <Icon name="plus" />添加选题
         </button>
+      </div>
+      <div class="demo-note" style="margin:0 22px 6px">
+        <Icon name="info" :size="13" /> 下面的周排期是固定样例，用来展示界面形态；真实排期需要由监测缺口自动生成，尚未接入。
       </div>
       <div class="card-body">
         <div class="calendar-list">

@@ -710,7 +710,14 @@ button.document-item { width: 100%; text-align: left; }
 @media (prefers-reduced-motion: reduce) {
   .agent-progress i { animation: none; }
 }
-.agent-reply { margin-top: 6px; }
+.agent-reply { margin-top: 6px; animation: agent-fade-in .15s ease-out both; }
+@keyframes agent-fade-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-reply { animation: none; }
+}
 .agent-show-full { margin-top: 8px; }
 /* 在线模式只隐藏通知按钮：积分卡片要显示真实余额，不能再藏起来 */
 body:not(.offline-preview) .notification-button { display: none; }

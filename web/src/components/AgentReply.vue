@@ -1,32 +1,17 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed } from 'vue'
 
 const props = defineProps({ text: { type: String, default: '' } })
 
-const shown = ref(0)
-const chars = computed(() => Array.from(props.text || ''))
-const paragraphs = computed(() => chars.value.slice(0, shown.value).join('').split(/\n+/).filter(line => line.trim()))
-let frame = null
-
-onMounted(() => {
-  const total = chars.value.length
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !total) {
-    shown.value = total
-    return
-  }
-  const duration = Math.min(2300, Math.max(360, total * 6))
-  let started = null
-  const step = now => {
-    started ??= now
-    shown.value = Math.min(total, Math.ceil((now - started) * total / duration) + 2)
-    if (shown.value < total) frame = requestAnimationFrame(step)
-  }
-  frame = requestAnimationFrame(step)
-})
-
-onBeforeUnmount(() => {
-  if (frame) cancelAnimationFrame(frame)
-})
+/**
+ * 回答直接整段呈现。
+ * 之前这里用 requestAnimationFrame 做逐字打字效果（长回答最长要等 2.3 秒），
+ * 而后端其实 20 毫秒就返回了 —— 动画把"快"变成了"慢"，得不偿失。
+ * 现在只保留一层 150 毫秒的淡入，既有过渡感又不拖时间。
+ */
+const paragraphs = computed(() =>
+  (props.text || '').split(/\n+/).filter(line => line.trim())
+)
 </script>
 
 <template>
