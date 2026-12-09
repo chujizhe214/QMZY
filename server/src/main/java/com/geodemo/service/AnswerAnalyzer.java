@@ -109,8 +109,18 @@ public final class AnswerAnalyzer {
         if (markers.get(last).kind() == KIND_HEADING) {
             return 1;
         }
+
+        Marker marker = markers.get(last);
+        // 编号项：直接采用它字面的编号。
+        // AI 常在编号项下面嵌套「- 接入方式」这类子项，若按"编号是否连续"回溯，
+        // 子项会把链条打断，导致第 2 项被误算成第 1 项。编号本身就是位次，不必再推。
+        if (marker.kind() == KIND_NUMBER && marker.number() != null) {
+            return Math.max(1, Math.min(99, marker.number()));
+        }
+
+        // 项目符号项：数它在同一段连续符号列表里的第几个
         int start = last;
-        while (start > 0 && chained(markers.get(start - 1), markers.get(start))) {
+        while (start > 0 && markers.get(start - 1).kind() == KIND_BULLET) {
             start--;
         }
         return last - start + 1;
@@ -121,17 +131,6 @@ public final class AnswerAnalyzer {
     private static final int KIND_HEADING = 2;
 
     private record Marker(int start, int kind, Integer number) { }
-
-    /** 前一项与当前项是否属于同一个列表 */
-    private static boolean chained(Marker prev, Marker cur) {
-        if (prev.kind() != cur.kind()) {
-            return false;
-        }
-        if (cur.kind() == KIND_NUMBER) {
-            return prev.number() != null && cur.number() != null && prev.number() == cur.number() - 1;
-        }
-        return true;
-    }
 
     /** 「1.」「2)」「（3）」等阿拉伯数字编号 */
     private static final Pattern ARABIC_ITEM =

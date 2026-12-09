@@ -35,6 +35,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/orders", "/api/orders/**").hasRole("OPERATOR")
                         .requestMatchers(HttpMethod.DELETE, "/api/demo-samples").hasRole("OPERATOR")
                         .requestMatchers(HttpMethod.POST, "/api/collect").hasRole("OPERATOR")
+                        .requestMatchers(HttpMethod.POST, "/api/reindex").hasRole("OPERATOR")
                         .requestMatchers(HttpMethod.PUT, "/api/questions").hasRole("OPERATOR")
                         .requestMatchers(HttpMethod.POST, "/api/articles/*/review").hasRole("OPERATOR")
                         .requestMatchers(HttpMethod.POST, "/api/articles", "/api/articles/*/submit").hasRole("EDITOR")

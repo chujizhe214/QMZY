@@ -284,6 +284,47 @@ public class CollectionService {
         return new ArrayList<>(set);
     }
 
+    /**
+     * 用当前解析规则重新分析库里已有的原始回答，刷新提及、位次、情感与证据句。
+     *
+     * 用途：解析算法修正后（例如位次在编号项嵌套子项时被误判），
+     * 不必重新调用引擎，也能让历史数据对齐新口径。只动派生字段，原文与调用痕迹不变。
+     */
+    @org.springframework.transaction.annotation.Transactional
+    public Map<String, Object> reindex(Long brandId) {
+        var brand = brands.findById(brandId).orElseThrow();
+        List<String> aliases = aliasesOf(brand);
+        List<PromptResponse> all = responses.findByBrandIdOrderByCollectedAtDesc(brandId);
+        int changed = 0;
+        int scanned = 0;
+        for (PromptResponse record : all) {
+            if (!record.succeeded() || record.rawAnswer == null || record.rawAnswer.isBlank()) {
+                continue;
+            }
+            scanned++;
+            AnswerAnalyzer.Mention mention = AnswerAnalyzer.analyze(record.rawAnswer, aliases);
+            boolean same = java.util.Objects.equals(record.brandMentioned, mention.mentioned)
+                    && java.util.Objects.equals(record.mentionRank, mention.rank)
+                    && java.util.Objects.equals(record.sentiment, mention.sentiment);
+            if (!same) {
+                changed++;
+            }
+            record.brandMentioned = mention.mentioned;
+            record.mentionRank = mention.rank;
+            record.mentionPosition = mention.position;
+            record.sentiment = mention.sentiment;
+            record.evidence = truncate(mention.evidence, 1000);
+        }
+        if (changed > 0) {
+            responses.saveAll(all);
+        }
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("brand", brand.name);
+        body.put("scanned", scanned);
+        body.put("changed", changed);
+        return body;
+    }
+
     private static String truncate(String text, int max) {
         if (text == null) {
             return null;

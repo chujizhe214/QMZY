@@ -66,6 +66,16 @@ public class CollectionController {
         return collection.collect(request.brandId, request.questionIds, request.engines, request.limit);
     }
 
+    /**
+     * 用当前解析规则重新分析已入库的原始回答（不重新调用引擎）。
+     * 解析算法修正后，用这个接口让历史数据的提及/位次/情感对齐新口径。
+     */
+    @PostMapping("/reindex")
+    public Map<String, Object> reindex(@RequestBody CollectRequest request) {
+        access.requireBrand(request.brandId);
+        return collection.reindex(request.brandId);
+    }
+
     /** 派生指标，支持时间窗口与引擎维度 */
     @GetMapping("/metrics")
     public Map<String, Object> metrics(@RequestParam Long brandId,
