@@ -1,6 +1,6 @@
 # 透镜 GEO · 中期答辩版本
 
-透镜 GEO 是生成式引擎优化平台。前端是原生 HTML、CSS 和 JavaScript，后端使用 Java 21+、Spring Boot、Spring Security 和 PostgreSQL。当前版本支持监控问题配置、稿件审核与内部发布工单，以及基于演示数据的 GEO Agent。项目需求以外层 `GEO` 文件夹中的需求说明书和中期答辩要求为依据，代码继续在 GitHub 的 `chujizhe214/QMZY` 协作。
+透镜 GEO 是生成式引擎优化平台。前端是 Vue 3 单页应用（Vue Router + Vite），后端使用 Java 21+、Spring Boot、Spring Security 和 PostgreSQL。构建产物写入 `server/src/main/resources/static`，由后端直接托管。当前版本支持监控问题配置、稿件审核与内部发布工单，以及基于演示数据的 GEO Agent。项目需求以外层 `GEO` 文件夹中的需求说明书和中期答辩要求为依据，代码继续在 GitHub 的 `chujizhe214/QMZY` 协作。
 
 ## 中期答辩启动入口
 
@@ -8,16 +8,16 @@
 
 ## 本机启动
 
-在 Windows 安装 JDK 21 或以上版本、Maven 和 PostgreSQL 后，双击 `start-server.cmd`，等待启动后访问 `http://127.0.0.1:8080`。脚本为当前用户在 `%USERPROFILE%\QMZY-GEO` 创建单独的 PostgreSQL 演示实例，使用 `127.0.0.1:15432`，业务数据保存在该实例中。需要自定义数据位置时设置 `GEO_DEMO_DATA`。若脚本找不到 PostgreSQL，可通过 `GEO_PG_BIN` 指定包含 `pg_ctl.exe` 和 `initdb.exe` 的目录。
+在 Windows 安装 JDK 21 或以上版本、Maven 和 PostgreSQL 后，双击 `start-server.cmd`，等待启动后访问 `http://127.0.0.1:8080`。脚本会先在 `web/` 下构建前端（需要 Node 20+；没装 npm 则跳过，直接用仓库里已提交的构建产物），再启动后端。脚本为当前用户在 `%USERPROFILE%\QMZY-GEO` 创建单独的 PostgreSQL 演示实例，使用 `127.0.0.1:15432`，业务数据保存在该实例中。需要自定义数据位置时设置 `GEO_DEMO_DATA`。若脚本找不到 PostgreSQL，可通过 `GEO_PG_BIN` 指定包含 `pg_ctl.exe` 和 `initdb.exe` 的目录。
 
 | 角色 | 演示账号 | 演示密码 | 可操作范围 |
 | --- | --- | --- | --- |
 | 内容编辑 | `editor` | `GeoEditor2026!` | 澄光生物，查看监控和智能体、编辑稿件并送审 |
 | 品牌运营 | `operator` | `GeoOperator2026!` | 澄光生物和薇诺娜，配置监控、审核稿件、处理发布工单 |
 
-演示账号首次在启用演示账号时写入，用 BCrypt 保存密码散列。可用 `GEO_EDITOR_PASSWORD` 和 `GEO_OPERATOR_PASSWORD` 覆盖本机默认值。双击 `index.html` 可打开离线界面样例。业务操作需要从后端地址登录。
+演示账号首次在启用演示账号时写入，用 BCrypt 保存密码散列。可用 `GEO_EDITOR_PASSWORD` 和 `GEO_OPERATOR_PASSWORD` 覆盖本机默认值。在已启动的页面上把地址改成 `?demo=1`（`http://127.0.0.1:8080/?demo=1`）可打开纯前端离线界面样例，不落库。业务操作需要从后端地址登录。
 
-使用已有 PostgreSQL 时，创建业务数据库并为 `GEO_DB_URL`、`GEO_DB_USER`、`GEO_DB_PASSWORD` 设置相应连接值。在本地演示环境设 `GEO_DEMO_ACCOUNTS=true`，然后在仓库根目录执行 `mvn -f server/pom.xml spring-boot:run`。应用默认监听 `127.0.0.1`。
+使用已有 PostgreSQL 时，创建业务数据库并为 `GEO_DB_URL`、`GEO_DB_USER`、`GEO_DB_PASSWORD` 设置相应连接值。在本地演示环境设 `GEO_DEMO_ACCOUNTS=true`，先在 `web/` 下执行 `npm install && npm run build` 生成前端产物，然后在仓库根目录执行 `mvn -f server/pom.xml spring-boot:run`。应用默认监听 `127.0.0.1`。
 
 ## 中期现场演示
 

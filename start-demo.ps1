@@ -1,4 +1,4 @@
-﻿param([switch]$DatabaseOnly, [switch]$Defense)
+﻿param([switch]$DatabaseOnly, [switch]$Defense, [switch]$SkipWebBuild)
 
 $ErrorActionPreference = 'Stop'
 
@@ -107,10 +107,36 @@ if ($DatabaseOnly) {
     exit 0
 }
 
+function Build-WebFrontend {
+    # 前端是 Vue 工程（web/），构建产物直接写进 server/src/main/resources/static，
+    # 由 Spring Boot 托管。没有 Node 的机器跳过构建，直接用仓库里已提交的构建产物。
+    $web = Join-Path $PSScriptRoot 'web'
+    if (!(Test-Path -LiteralPath (Join-Path $web 'package.json'))) { return }
+    $npm = Get-Command npm.cmd -ErrorAction SilentlyContinue
+    if (!$npm) {
+        Write-Warning '找不到 npm，跳过前端构建，使用仓库内已有的构建产物。'
+        return
+    }
+    Push-Location $web
+    try {
+        if (!(Test-Path -LiteralPath (Join-Path $web 'node_modules'))) {
+            Write-Host '安装前端依赖（首次运行需要几分钟）……'
+            & $npm.Source install --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { throw '前端依赖安装失败。请在 web\ 下执行 npm install。' }
+        }
+        Write-Host '构建前端 ……'
+        & $npm.Source run build
+        if ($LASTEXITCODE -ne 0) { throw '前端构建失败。请在 web\ 下执行 npm run build 查看详情。' }
+    } finally {
+        Pop-Location
+    }
+}
+
 $env:JAVA_HOME = Find-JavaHome
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 $maven = Get-Command mvn.cmd -ErrorAction SilentlyContinue
 if (!$maven) { throw '找不到 Maven。请安装 Maven 并将其 bin 目录加入 PATH。' }
+if (!$SkipWebBuild) { Build-WebFrontend }
 Start-DemoDatabase
 $env:GEO_DEMO_ACCOUNTS = 'true'
 $env:GEO_BIND_ADDRESS = '127.0.0.1'
