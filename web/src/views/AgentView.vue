@@ -126,7 +126,7 @@ async function showHistory() {
                 <p role="status">{{ message.error }}</p>
                 <button class="table-action" type="button" @click="retry(index)">重试</button>
               </template>
-              <AgentAnswer v-else-if="message.answer" :answer="message.answer" @use-draft="useDraft" />
+              <AgentAnswer v-else-if="message.answer" :answer="message.answer" @use-draft="useDraft" @progress="scrollBottom" />
             </div>
           </div>
         </template>
