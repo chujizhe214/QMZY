@@ -78,6 +78,16 @@ function Start-DemoDatabase {
         $running = ($LASTEXITCODE -eq 0)
     }
     if (!$running) {
+        # 端口不通但 postmaster.pid 还在，说明上次是被强杀或被回收残留的空壳。
+        # 不清掉的话 pg_ctl 会报「another server might be running」并以超时失败。
+        $pidFile = Join-Path $data 'postmaster.pid'
+        if (Test-Path -LiteralPath $pidFile) {
+            $stalePid = (Get-Content -LiteralPath $pidFile -TotalCount 1 -ErrorAction SilentlyContinue)
+            if ($stalePid -and -not (Get-Process -Id $stalePid -ErrorAction SilentlyContinue)) {
+                Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
+                Write-Host "已清理上次残留的 postmaster.pid（进程 $stalePid 不存在）"
+            }
+        }
         & $pgCtl start -D $data -l (Join-Path $root 'postgres.log') -o "-h 127.0.0.1 -p $port" -w -t 20
         if ($LASTEXITCODE -ne 0) { throw "演示数据库启动失败。请检查端口 $port 和 $root\postgres.log。" }
     }
