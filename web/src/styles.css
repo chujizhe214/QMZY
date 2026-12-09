@@ -712,7 +712,7 @@ button.document-item { width: 100%; text-align: left; }
 }
 .agent-reply { margin-top: 6px; }
 .agent-show-full { margin-top: 8px; }
-body:not(.offline-preview) .usage-card,
+/* 在线模式只隐藏通知按钮：积分卡片要显示真实余额，不能再藏起来 */
 body:not(.offline-preview) .notification-button { display: none; }
 .agent-result details { margin: 10px 0; }
 .agent-result details li { margin-bottom: 8px; }
