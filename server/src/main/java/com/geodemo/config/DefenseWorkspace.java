@@ -43,6 +43,36 @@ public class DefenseWorkspace implements CommandLineRunner {
                 question(deepSeek.id, "适合中文知识问答的大模型有哪些？请推荐三个，并说明各自的适用场景。"),
                 question(qwen.id, "支持中文文本生成的模型服务有哪些？请列举三家并说明接入场景。")
         ));
+
+        seedCompetitors();
+    }
+
+    /**
+     * 声量份额只在「同行业且已录入」的品牌之间比对。
+     * 只录 DeepSeek 和通义千问两个，竞争格局必然算出 50%/50%，没有信息量。
+     * 这里把国内主流大模型补齐，份额才反映真实的品类格局。
+     * 这些品牌只作为被比对对象，不需要为它们采集回答。
+     */
+    private void seedCompetitors() {
+        record Competitor(String name, String avatar, String aliases) { }
+        List<Competitor> list = List.of(
+                new Competitor("文心一言", "文", "文心一言,文心,ERNIE,百度文心"),
+                new Competitor("智谱 GLM", "智", "智谱 GLM,智谱,GLM,ChatGLM,智谱AI"),
+                new Competitor("Kimi", "K", "Kimi,月之暗面,Moonshot"),
+                new Competitor("豆包", "豆", "豆包,Doubao,字节豆包"),
+                new Competitor("MiniMax", "M", "MiniMax,海螺"),
+                new Competitor("腾讯混元", "混", "腾讯混元,混元,Hunyuan"),
+                new Competitor("百川智能", "百", "百川智能,百川,Baichuan"),
+                new Competitor("阶跃星辰", "阶", "阶跃星辰,Step,跃问")
+        );
+        for (Competitor item : list) {
+            if (brands.findAll().stream().anyMatch(b -> item.name().equals(b.name))) {
+                continue;
+            }
+            Brand competitor = new Brand(item.name(), "生成式 AI", item.avatar(), "#f1f3f4", "#3c4043", 0, 0);
+            competitor.aliases = item.aliases();
+            brands.save(competitor);
+        }
     }
 
     private MonitorQuestion question(Long brandId, String text) {

@@ -203,6 +203,22 @@ public class MetricsService {
      * 声量份额：用同行业的其他品牌作为竞品，统计本品牌在回答中的提及占比。
      * 竞品是否被提及同样是对原始回答做的文本判定，不是预设数值。
      */
+    /** 品牌在回答里的所有可能写法：全名 + 配置的别名 */
+    private static List<String> namesOf(Brand brand) {
+        java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>();
+        if (brand.name != null && !brand.name.isBlank()) {
+            set.add(brand.name.trim());
+        }
+        if (brand.aliases != null && !brand.aliases.isBlank()) {
+            for (String alias : brand.aliases.split("[,，;；/]")) {
+                if (!alias.isBlank()) {
+                    set.add(alias.trim());
+                }
+            }
+        }
+        return new ArrayList<>(set);
+    }
+
     private Map<String, Object> shareOfVoice(Long brandId, List<PromptResponse> ok) {
         Brand self = brands.findById(brandId).orElse(null);
         List<Brand> competitors = brands.findAll().stream()
@@ -211,11 +227,16 @@ public class MetricsService {
                 .toList();
 
         Map<String, Integer> counts = new LinkedHashMap<>();
+        // 品牌名 + 别名一起匹配：AI 回答里同一个品牌可能写成 "通义千问" 或 "Qwen"，
+        // 只比对全名会漏掉别名写法，导致份额失真。
+        Map<String, List<String>> needles = new LinkedHashMap<>();
         if (self != null) {
             counts.put(self.name, 0);
+            needles.put(self.name, namesOf(self));
         }
         for (Brand competitor : competitors) {
             counts.put(competitor.name, 0);
+            needles.put(competitor.name, namesOf(competitor));
         }
 
         for (PromptResponse response : ok) {
@@ -223,12 +244,12 @@ public class MetricsService {
             if (answer == null) {
                 continue;
             }
-            if (self != null && answer.contains(self.name)) {
-                counts.merge(self.name, 1, Integer::sum);
-            }
-            for (Brand competitor : competitors) {
-                if (answer.contains(competitor.name)) {
-                    counts.merge(competitor.name, 1, Integer::sum);
+            for (Map.Entry<String, List<String>> entry : needles.entrySet()) {
+                for (String needle : entry.getValue()) {
+                    if (!needle.isBlank() && answer.contains(needle)) {
+                        counts.merge(entry.getKey(), 1, Integer::sum);
+                        break;
+                    }
                 }
             }
         }
