@@ -4,6 +4,11 @@ server/target/
 .DS_Store
 *.log
 
+# 前端依赖与本地构建缓存（构建产物 static/ 要提交，保证没装 Node 也能直接起服务）
+web/node_modules/
+web/dist/
+web/.vite/
+
 # 本地环境与密钥
 .env
 .env.*

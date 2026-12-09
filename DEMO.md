@@ -31,13 +31,17 @@ cd C:\Users\26501\Desktop\GEO\QMZY
 
 脚本会依次完成：
 
-1. 在 `%USERPROFILE%\QMZY-GEO\postgres-data` 创建（或复用）一个**独立**的演示数据库实例
-2. 该实例监听 **15432** 端口，与机器上已有的 PostgreSQL 互不干扰
-3. 启动 Spring Boot，监听 `127.0.0.1:8080`
-4. 打开浏览器访问 **http://127.0.0.1:8080**
+1. 在 `web/` 下构建前端（Vue 3 + Vite），产物直接写入 `server/src/main/resources/static/`。
+   机器上没有 npm 时这一步自动跳过，直接用仓库里已提交的构建产物
+2. 在 `%USERPROFILE%\QMZY-GEO\postgres-data` 创建（或复用）一个**独立**的演示数据库实例
+3. 该实例监听 **15432** 端口，与机器上已有的 PostgreSQL 互不干扰
+4. 启动 Spring Boot，监听 `127.0.0.1:8080`
+5. 打开浏览器访问 **http://127.0.0.1:8080**
 
 首次启动约 30–60 秒（要初始化数据库 + 编译）。看到
-`Started GeoDemoApplication` 即成功。
+`Started GeoDemoApplication` 即成功。前端要单独重启时，在 `web/` 下执行
+`npm run build` 后重启后端即可；改前端不想重启后端，可开 `npm run dev`（5173 端口，
+`/api` 代理到 8080）。
 
 ### 只启动数据库
 
@@ -241,8 +245,12 @@ curl -b cookies.txt -X DELETE http://127.0.0.1:8080/api/demo-samples
 
 ### 离线演示（不启后端）
 
-直接双击 `index.html`，或在 URL 后加 `?demo=1`，会进入纯前端离线模式，
-数据为内置样例，页脚会标注「离线演示模式」。
+在已启动的页面上把地址改成 `http://127.0.0.1:8080/?demo=1`，会进入纯前端离线模式，
+数据为内置样例，页脚会标注「离线演示模式」。前端开发时也可以用 `npm run dev`
+打开 `http://127.0.0.1:5173/?demo=1`。
+
+> 说明：前端已改为 Vue 单页应用（ES 模块），不能再直接双击 `index.html` 用
+> `file://` 打开，需要经由 HTTP 访问。
 
 ---
 

@@ -1,0 +1,245 @@
+<script setup>
+import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import {
+  articleEvidence, canEdit, canOperate, saveArticle, state, submitArticle
+} from '@/store'
+import { openModal, toast } from '@/ui'
+import PageHeading from '@/components/PageHeading.vue'
+import Tabs from '@/components/Tabs.vue'
+import Icon from '@/components/Icon.vue'
+import NewWritingModal from '@/components/modals/NewWritingModal.vue'
+import ReviewModal from '@/components/modals/ReviewModal.vue'
+import ArticleEvidenceModal from '@/components/modals/ArticleEvidenceModal.vue'
+import SimpleInfoModal from '@/components/modals/SimpleInfoModal.vue'
+
+const router = useRouter()
+const TABS = ['稿件工作台', '内容规划', '品牌资料库']
+const title = ref('')
+const content = ref('')
+const busy = ref(false)
+
+const doc = computed(() => state.documents[state.selectedDoc])
+
+function syncDraft() {
+  title.value = doc.value?.title || ''
+  content.value = doc.value?.body || ''
+}
+
+watch(() => [state.selectedDoc, state.documents], syncDraft, { immediate: true, deep: true })
+
+const editable = computed(() => canEdit() && ['草稿', '已退回'].includes(doc.value?.status))
+
+const trail = computed(() => {
+  const item = doc.value
+  if (!item) return ''
+  return [
+    item.createdBy && `创建人 ${item.createdBy}`,
+    item.submittedAt && `送审 ${new Date(item.submittedAt).toLocaleString('zh-CN', { hour12: false })}`,
+    item.reviewedAt && `审核 ${new Date(item.reviewedAt).toLocaleString('zh-CN', { hour12: false })} · ${item.reviewedBy || ''}`
+  ].filter(Boolean).join(' · ')
+})
+
+const wordCount = computed(() => String(content.value || '').length)
+
+function selectDoc(index) {
+  state.selectedDoc = index
+  state.verified = false
+}
+
+async function save() {
+  if (busy.value) return
+  busy.value = true
+  try {
+    const saved = await saveArticle(doc.value, title.value, content.value)
+    if (saved) syncDraft()
+  } catch (error) {
+    toast(error.message, 'error')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function submit() {
+  if (busy.value) return
+  busy.value = true
+  try {
+    await submitArticle(doc.value, title.value, content.value)
+    syncDraft()
+  } catch (error) {
+    toast(error.message, 'error')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function openEvidence() {
+  try {
+    const evidence = await articleEvidence(doc.value.id)
+    openModal(ArticleEvidenceModal, { evidence })
+  } catch (error) {
+    toast(error.message, 'error')
+  }
+}
+
+const planDays = [
+  { day: '周一', date: '11/16', tasks: [{ text: '成分机制科普', state: '已发布', tone: 'teal' }] },
+  { day: '周二', date: '11/17', tasks: [{ text: '屏障修护周期', state: '待审核' }] },
+  { day: '周三', date: '11/18', tasks: [{ text: '换季泛红指南', state: '写作中' }] },
+  { day: '周四', date: '11/19', tasks: [{ text: '小红书实测脚本', state: '待创作', tone: 'teal' }] },
+  { day: '周五', date: '11/20', tasks: [{ text: '平价精华选购', state: '待写作' }] },
+  { day: '周六', date: '11/21', tasks: [] },
+  { day: '周日', date: '11/22', tasks: [] }
+]
+
+const assets = [
+  ['book', '品牌知识库', '统一维护品牌介绍、产品矩阵与核心话术。', '36 个条目', '今日更新'],
+  ['file', '产品资料库', '产品手册、成分资料与授权检测文件。', '18 份文件', '昨日更新'],
+  ['shield', '合规与禁用词', '广告禁用词、敏感表达与行业合规规范。', '128 条规则', '11-15 更新'],
+  ['link', '授权来源库', '可引用的事实来源与外部授权资料。', '24 个来源', '11-14 更新'],
+  ['users', '品牌实体与别名', '品牌简称、产品别名及实体归一规则。', '42 个实体', '11-12 更新'],
+  ['image', '素材资产库', '产品图片、视频与已授权视觉素材。', '86 项素材', '11-10 更新']
+]
+
+const openAsset = name => openModal(SimpleInfoModal, {
+  title: name,
+  message: '此处可维护资料条目、授权范围、更新时间与使用权限。资料库未接入后端存储，当前为界面演示。'
+})
+</script>
+
+<template>
+  <PageHeading title="循证写作" desc="编辑保存并送审，运营核对依据后通过或退回。">
+    <button v-if="canEdit()" class="button primary" type="button" @click="openModal(NewWritingModal)">
+      <Icon name="plus" />新建稿件
+    </button>
+  </PageHeading>
+
+  <Tabs :items="TABS" :model-value="state.writingTab" @update:model-value="state.writingTab = $event" />
+
+  <template v-if="state.writingTab === '稿件工作台'">
+    <div v-if="!doc" class="card empty-state">
+      <p>当前品牌还没有稿件。</p>
+      <p class="form-help">
+        {{ canEdit() ? '点右上角「新建稿件」创建第一篇，填写正文后才能提交审核。' : '稿件由编辑创建并提交审核，审核通过后会出现在这里。' }}
+      </p>
+    </div>
+
+    <div v-else class="card writer-layout">
+      <aside class="document-list">
+        <div class="document-list-title">稿件</div>
+        <button v-for="(item, index) in state.documents" :key="item.id" type="button" class="document-item"
+                :class="{ active: index === state.selectedDoc }" @click="selectDoc(index)">
+          <strong>{{ item.title }}</strong>
+          <small>{{ item.status }} · {{ item.time }}</small>
+        </button>
+      </aside>
+
+      <section class="workspace-editor" aria-label="稿件工作台">
+        <div class="editor-toolbar">
+          <span class="status-pill" :class="doc.status === '已通过' ? 'success' : 'neutral'">{{ doc.status }}</span>
+          <span class="editor-save">{{ doc.time }} · {{ wordCount }} 字</span>
+          <template v-if="editable">
+            <button class="button small" type="button" :disabled="busy" @click="save">保存草稿</button>
+            <button class="button small primary" type="button" :disabled="busy" @click="submit">提交审核</button>
+          </template>
+          <button v-else-if="canOperate() && doc.status === '待审核'" class="button small primary" type="button"
+                  @click="openModal(ReviewModal, { doc })">审核稿件</button>
+          <button v-else-if="canOperate() && doc.status === '已通过' && state.channels.length" class="button small primary"
+                  type="button" @click="router.push({ name: 'distribution' })">前往发稿</button>
+        </div>
+
+        <label class="form-label" for="editor-title">稿件标题</label>
+        <input id="editor-title" v-model="title" class="input" maxlength="150" :readonly="!editable" required>
+
+        <label class="form-label mt-16" for="editor-content">稿件正文</label>
+        <textarea id="editor-content" v-model="content" class="textarea" maxlength="8000" rows="16" :readonly="!editable" />
+
+        <p v-if="trail" class="form-help workflow-meta">{{ trail }}</p>
+        <button v-if="doc.agentLogId" class="button small mt-16" type="button" @click="openEvidence">查看稿件依据</button>
+        <div v-if="doc.reviewNote" class="evidence-card mt-16">
+          <strong>审核意见</strong>
+          <p>{{ doc.reviewNote }}</p>
+        </div>
+      </section>
+    </div>
+  </template>
+
+  <template v-else-if="state.writingTab === '内容规划'">
+    <article class="card">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">本周内容排期</h3>
+          <p class="card-subtitle">选题由监测缺口与问题优先级自动驱动</p>
+        </div>
+        <button class="button small primary" type="button" @click="openModal(NewWritingModal)">
+          <Icon name="plus" />添加选题
+        </button>
+      </div>
+      <div class="card-body">
+        <div class="calendar-list">
+          <div v-for="day in planDays" :key="day.date" class="calendar-day">
+            <strong>{{ day.day }}<br>{{ day.date }}</strong>
+            <div v-for="task in day.tasks" :key="task.text" class="calendar-task" :class="task.tone">
+              {{ task.text }}<br>{{ task.state }}
+            </div>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <section class="grid grid-3 mt-16">
+      <article class="card metric-card">
+        <div class="metric-top"><span>本月计划</span><span class="metric-icon purple"><Icon name="calendar" /></span></div>
+        <div class="metric-value" style="margin-top:12px">24<small>篇</small></div>
+        <p class="card-subtitle">已完成 14 篇 · 完成率 58%</p>
+      </article>
+      <article class="card metric-card">
+        <div class="metric-top"><span>高优先级选题</span><span class="metric-icon orange"><Icon name="target" /></span></div>
+        <div class="metric-value" style="margin-top:12px">6<small>个</small></div>
+        <p class="card-subtitle">来自排名异常与信源缺口</p>
+      </article>
+      <article class="card metric-card">
+        <div class="metric-top"><span>内容模板</span><span class="metric-icon teal"><Icon name="file" /></span></div>
+        <div class="metric-value" style="margin-top:12px">12<small>套</small></div>
+        <p class="card-subtitle">问答块 · 科普 · 选购指南</p>
+      </article>
+    </section>
+
+    <article class="card mt-16">
+      <div class="card-header">
+        <div>
+          <h3 class="card-title">推荐内容模板</h3>
+          <p class="card-subtitle">结论前置、数字带口径、内嵌问答块的结构化表达</p>
+        </div>
+      </div>
+      <div class="card-body grid grid-3">
+        <button class="check-card" type="button" @click="openModal(NewWritingModal)">
+          <span class="metric-icon purple"><Icon name="file" /></span>
+          <span><strong>问题解答型</strong><small class="table-sub">结论 + 依据 + FAQ</small></span>
+        </button>
+        <button class="check-card" type="button" @click="openModal(NewWritingModal)">
+          <span class="metric-icon teal"><Icon name="book" /></span>
+          <span><strong>成分科普型</strong><small class="table-sub">机制解释 + 使用边界</small></span>
+        </button>
+        <button class="check-card" type="button" @click="openModal(NewWritingModal)">
+          <span class="metric-icon orange"><Icon name="compass" /></span>
+          <span><strong>选购指南型</strong><small class="table-sub">人群细分 + 决策依据</small></span>
+        </button>
+      </div>
+    </article>
+  </template>
+
+  <template v-else>
+    <div class="asset-grid">
+      <article v-for="asset in assets" :key="asset[1]" class="card asset-card">
+        <span class="asset-icon"><Icon :name="asset[0]" /></span>
+        <h3>{{ asset[1] }}</h3>
+        <p>{{ asset[2] }}</p>
+        <div class="asset-meta"><span>{{ asset[3] }}</span><span>{{ asset[4] }}</span></div>
+        <button class="button small soft mt-16" type="button" @click="openAsset(asset[1])">
+          管理资料<Icon name="chevron" />
+        </button>
+      </article>
+    </div>
+  </template>
+</template>
