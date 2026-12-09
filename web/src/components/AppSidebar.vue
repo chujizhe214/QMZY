@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { canOperate, state } from '@/store'
+import { routeAllowed, state } from '@/store'
 import { navSections } from '@/lib/nav'
 import { openModal } from '@/ui'
 import BrandSwitcherModal from './modals/BrandSwitcherModal.vue'
@@ -20,7 +20,7 @@ const roleLabel = computed(() => {
 })
 
 const visibleSections = computed(() => navSections
-  .map(section => ({ ...section, items: section.items.filter(item => canOperate() || ['overview', 'monitoring', 'writing', 'agent'].includes(item[0])) }))
+  .map(section => ({ ...section, items: section.items.filter(item => routeAllowed(item[0])) }))
   .filter(section => section.items.length))
 
 const usagePercent = 72.4
