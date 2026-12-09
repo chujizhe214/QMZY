@@ -39,13 +39,14 @@ public class CollectionService {
     private final EngineProperties engineProperties;
     private final EngineKeyStore keyStore;
     private final OpenAiCompatClient client;
+    private final CreditService credits;
 
     private final ExecutorService pool = Executors.newFixedThreadPool(4);
 
     public CollectionService(BrandRepository brands, QuestionRepository questions,
                              PromptResponseRepository responses, CitationRepository citations,
                              EngineProperties engineProperties, EngineKeyStore keyStore,
-                             OpenAiCompatClient client) {
+                             OpenAiCompatClient client, CreditService credits) {
         this.brands = brands;
         this.questions = questions;
         this.responses = responses;
@@ -53,6 +54,7 @@ public class CollectionService {
         this.engineProperties = engineProperties;
         this.keyStore = keyStore;
         this.client = client;
+        this.credits = credits;
     }
 
     @PreDestroy
@@ -60,7 +62,7 @@ public class CollectionService {
         pool.shutdownNow();
     }
 
-    public Map<String, Object> collect(Long brandId, List<Long> questionIds,
+    public Map<String, Object> collect(Long brandId, Long accountId, List<Long> questionIds,
                                        List<String> engineIds, Integer limit) {
         Brand brand = brands.findById(brandId)
                 .orElseThrow(() -> new IllegalArgumentException("品牌不存在：" + brandId));
@@ -76,6 +78,14 @@ public class CollectionService {
                     "没有可用的引擎：请先在 application.yml 的 geodemo.ai.engines 下为至少一个引擎填写 api-key");
         }
         List<String> aliases = aliasesOf(brand);
+
+        // 按「问题 × 引擎」预扣积分：先付费再调用，避免调用完才发现余额不够。
+        // 失败的调用单元在结果统计后退回，所以只为自己真正拿到的数据付费。
+        int plannedCalls = targets.size() * engines.size();
+        int charged = plannedCalls * CreditService.UNIT_COST;
+        credits.charge(accountId, charged, "真实采集",
+                String.format("%s：%d 条问题 × %d 个引擎 = %d 次调用",
+                        brand.name, targets.size(), engines.size(), plannedCalls));
 
         List<CompletableFuture<Map<String, Object>>> futures = new ArrayList<>();
         for (MonitorQuestion question : targets) {
@@ -98,8 +108,17 @@ public class CollectionService {
             }
         }
 
+        int refunded = failed * CreditService.UNIT_COST;
+        if (refunded > 0) {
+            credits.refund(accountId, refunded, "采集失败退回",
+                    String.format("%s：%d 次调用失败", brand.name, failed));
+        }
+
         Map<String, Object> report = new LinkedHashMap<>();
         report.put("brandId", brandId);
+        report.put("charged", charged - refunded);
+        report.put("refunded", refunded);
+        report.put("unitCost", CreditService.UNIT_COST);
         report.put("questionCount", targets.size());
         report.put("engineCount", engines.size());
         report.put("success", success);

@@ -62,8 +62,9 @@ public class CollectionController {
     /** 触发一次真实采集 */
     @PostMapping("/collect")
     public Map<String, Object> collect(@RequestBody CollectRequest request) {
-        access.requireBrand(request.brandId);
-        return collection.collect(request.brandId, request.questionIds, request.engines, request.limit);
+        var account = access.requireBrand(request.brandId);
+        return collection.collect(request.brandId, account.id,
+                request.questionIds, request.engines, request.limit);
     }
 
     /**

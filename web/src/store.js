@@ -21,6 +21,7 @@ export const state = reactive({
   questions: [],
   orders: [],
   overview: null,
+  credits: null,
   citations: emptyCitations(),
   responses: emptyResponses(),
   date: '近 30 天',
@@ -139,6 +140,7 @@ export async function bootstrap() {
     state.brands = data.brands
     state.channels = normalizeChannels(data.channels)
     state.ready = true
+    await loadCredits()
     await openBrand(state.brands[0])
   } catch (error) {
     state.ready = true
@@ -209,6 +211,24 @@ export async function openBrand(brand) {
   state.responses = responseData || emptyResponses()
   state.documents = (articles || []).slice().reverse().map(toDocument)
   closeModal()
+}
+
+/** 拉取当前账号的积分余额与流水 */
+export async function loadCredits() {
+  if (state.demo || !state.online) return
+  try {
+    state.credits = await apiCall('/api/credits')
+  } catch (error) {
+    /* 余额拉取失败不应影响主流程 */
+    console.error(error)
+  }
+}
+
+/** 单次采集的预估消耗：问题数 × 引擎数 × 单价 */
+export function estimateCost(questionCount) {
+  const unit = state.credits?.unitCost || 10
+  const engines = Math.max(1, (state.overview?.engines || []).length || 1)
+  return questionCount * engines * unit
 }
 
 export async function refreshOverview(silent = false) {
@@ -335,7 +355,10 @@ export async function runCollect(questionId) {
     state.citations = citationData
     state.responses = responseData
     const failed = report.failed ? `，${report.failed} 条失败` : ''
-    toast(`采集完成：成功 ${report.success} 条${failed}`, report.success ? 'success' : 'error')
+    const spent = report.charged != null ? `，扣 ${report.charged} 积分` : ''
+    const back = report.refunded ? `（失败已退回 ${report.refunded}）` : ''
+    await loadCredits()
+    toast(`采集完成：成功 ${report.success} 条${failed}${spent}${back}`, report.success ? 'success' : 'error')
   } catch (error) {
     toast(error.message, 'error')
   }
