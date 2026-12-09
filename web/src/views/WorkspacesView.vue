@@ -30,15 +30,16 @@ function statsOf(brand) {
 function statusOf(brand) {
   const stats = statsOf(brand)
   if (!stats) return { cls: '', text: '加载中' }
-  if (stats.real) return { cls: 'success', text: '有真实采集' }
-  if (stats.total) return { cls: 'warning', text: '仅演示样本' }
+  if (stats.total) return { cls: state.demo ? 'warning' : 'success', text: state.demo ? '离线样例' : '有真实采集' }
   return { cls: 'neutral', text: '待采集' }
 }
 
 function footOf(brand) {
   const stats = statsOf(brand)
   if (!stats) return '—'
-  return stats.total ? `真实 ${stats.real} · 演示 ${stats.seed}` : '尚无采集记录'
+  if (!stats.total) return '尚无采集记录'
+  if (state.demo) return `样例 ${stats.total} 条 · 不落库`
+  return `真实 ${stats.real} · 演示 ${stats.seed}`
 }
 
 async function enter(brand) {
@@ -137,6 +138,8 @@ const detail = item => openModal(SimpleInfoModal, { title: item[0], message: ite
   </article>
 
   <div class="demo-note mt-16">
-    <Icon name="info" />卡片指标来自当前账号可见品牌的真实聚合结果；标记「仅演示样本」的品牌还没有调用过引擎。
+    <Icon name="info" />{{ state.demo
+      ? '离线界面演示：卡片指标为内置样例，新建的品牌没有采样记录，因此显示「待采集」；所有操作都不落库。'
+      : '卡片指标来自当前账号可见品牌的真实聚合结果；标记「仅演示样本」的品牌还没有调用过引擎。' }}
   </div>
 </template>

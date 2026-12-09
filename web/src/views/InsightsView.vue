@@ -133,7 +133,7 @@ const stability = computed(() => (state.demo ? computeStability(STABILITY_SERIES
       <span class="opportunity-icon"><Icon name="sparkles" :size="23" /></span>
       <div class="opportunity-copy">
         <h3>本期结论：{{ findings[0][2] }}</h3>
-        <p>基于 {{ sample }} 条真实回答、{{ questions.length }} 条监控问题的规则判定。所有结论都标注了依据，不包含预测性涨幅。</p>
+        <p>{{ state.demo ? `基于 ${sample} 条内置样例、${questions.length} 条监控问题的规则判定` : `基于 ${sample} 条真实回答、${questions.length} 条监控问题的规则判定` }}。所有结论都标注了依据，不包含预测性涨幅。</p>
       </div>
       <button class="button" type="button" @click="router.push({ name: 'monitoring' })">查看监测明细 <Icon name="arrow" /></button>
     </div>
@@ -275,6 +275,8 @@ const stability = computed(() => (state.demo ? computeStability(STABILITY_SERIES
       </div>
     </article>
 
-    <div class="demo-note mt-16"><Icon name="info" />本页结论由规则引擎基于 {{ sample }} 条真实回答推导，每条均标注依据；不展示无来源的「预计涨幅」。</div>
+    <div class="demo-note mt-16"><Icon name="info" />{{ state.demo
+      ? `离线界面演示：结论基于 ${sample} 条内置样例推导，只用于展示规则逻辑，不代表真实采集结果。`
+      : `本页结论由规则引擎基于 ${sample} 条真实回答推导，每条均标注依据；不展示无来源的「预计涨幅」。` }}</div>
   </template>
 </template>

@@ -129,7 +129,7 @@ const verdict = computed(() => {
         <div class="card-header">
           <div>
             <h2 class="card-title"><Icon name="gauge" :size="16" />本期归因结论</h2>
-            <p class="card-subtitle">基于 {{ sample }} 条真实回答的规则判定</p>
+            <p class="card-subtitle">{{ state.demo ? `基于 ${sample} 条内置样例的规则判定` : `基于 ${sample} 条真实回答的规则判定` }}</p>
           </div>
           <span class="status-pill purple">规则引擎</span>
         </div>
@@ -214,7 +214,9 @@ const verdict = computed(() => {
     </article>
 
     <div class="demo-note mt-16">
-      <Icon name="info" />本页全部数字由 /api/citations 与 /api/responses 的真实记录聚合，共 {{ sample }} 条回答样本、{{ totalCitations }} 条引用。
+      <Icon name="info" />{{ state.demo
+        ? `离线界面演示：本页数字来自内置样例（${sample} 条回答、${totalCitations} 条引用），不代表真实采集记录。`
+        : `本页全部数字由 /api/citations 与 /api/responses 的真实记录聚合，共 ${sample} 条回答样本、${totalCitations} 条引用。` }}
     </div>
   </template>
 </template>

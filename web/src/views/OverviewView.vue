@@ -85,6 +85,9 @@ const loopSteps = [
 ].filter(step => routeAllowed(step[0]))
 
 const note = computed(() => {
+  if (state.demo) {
+    return '离线界面演示：本页数字为内置样例，只用于展示界面与聚合逻辑，不代表任何真实采集结果。'
+  }
   const source = seedSample.value
     ? `样本 ${sample.value} 条，其中真实调用 ${realSample.value} 条、演示样本 ${seedSample.value} 条（演示样本不调用引擎，只用于跑通聚合链路）`
     : `样本 ${sample.value} 条，全部来自真实调用`
@@ -152,7 +155,7 @@ async function collect() {
         <div class="card-header">
           <div>
             <h2 class="card-title"><Icon name="globe" :size="16" />引擎可见性</h2>
-            <p class="card-subtitle">各平台真实回答的聚合表现</p>
+            <p class="card-subtitle">{{ state.demo ? '离线样例数据，不代表真实采集' : '各平台真实回答的聚合表现' }}</p>
           </div>
         </div>
         <div class="card-body">
@@ -197,7 +200,7 @@ async function collect() {
           <div class="card-header">
             <div>
               <h2 class="card-title">数据洞察</h2>
-              <p class="card-subtitle">基于 {{ sample }} 条真实回答自动判定</p>
+              <p class="card-subtitle">{{ state.demo ? `基于 ${sample} 条内置样例自动判定` : `基于 ${sample} 条真实回答自动判定` }}</p>
             </div>
             <span class="status-pill purple">规则引擎</span>
           </div>
@@ -269,7 +272,7 @@ async function collect() {
           <div class="card-header">
             <div>
               <h2 class="card-title"><Icon name="database" :size="16" />采集覆盖</h2>
-              <p class="card-subtitle">真实调用与样本量</p>
+              <p class="card-subtitle">{{ state.demo ? '离线样例量，不落库' : '真实调用与样本量' }}</p>
             </div>
             <span class="status-pill" :class="sample ? 'success' : ''"><i />{{ sample ? '运行中' : '待采集' }}</span>
           </div>

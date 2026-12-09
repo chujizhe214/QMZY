@@ -15,12 +15,12 @@ export const demoChannels = [
 ]
 
 export const demoQuestions = [
-  { id: 101, text: '敏感肌修护精华怎么选？', category: '护肤选购', avgRank: 1.2, mentionRate: 100, top3Rate: 100, pendingCollection: false, sampleSize: 3, seedSample: 0, realSample: 3 },
-  { id: 102, text: '皮肤屏障受损用什么护肤品？', category: '功效护肤', avgRank: 2.0, mentionRate: 100, top3Rate: 100, pendingCollection: false, sampleSize: 3, seedSample: 0, realSample: 3 },
-  { id: 103, text: '换季泛红精华推荐', category: '场景推荐', avgRank: 3.0, mentionRate: 100, top3Rate: 66.7, pendingCollection: false, sampleSize: 3, seedSample: 0, realSample: 3 },
-  { id: 104, text: '修护精华和保湿精华的区别', category: '成分科普', avgRank: 4.2, mentionRate: 66.7, top3Rate: 0, pendingCollection: false, sampleSize: 3, seedSample: 0, realSample: 3 },
+  { id: 101, text: '敏感肌修护精华怎么选？', category: '护肤选购', avgRank: 1.2, mentionRate: 100, top3Rate: 100, pendingCollection: false, sampleSize: 3, seedSample: 3, realSample: 0 },
+  { id: 102, text: '皮肤屏障受损用什么护肤品？', category: '功效护肤', avgRank: 2.0, mentionRate: 100, top3Rate: 100, pendingCollection: false, sampleSize: 3, seedSample: 3, realSample: 0 },
+  { id: 103, text: '换季泛红精华推荐', category: '场景推荐', avgRank: 3.0, mentionRate: 100, top3Rate: 66.7, pendingCollection: false, sampleSize: 3, seedSample: 3, realSample: 0 },
+  { id: 104, text: '修护精华和保湿精华的区别', category: '成分科普', avgRank: 4.2, mentionRate: 66.7, top3Rate: 0, pendingCollection: false, sampleSize: 3, seedSample: 3, realSample: 0 },
   { id: 105, text: '学生党平价修护精华推荐', category: '人群选购', avgRank: 0, mentionRate: 0, top3Rate: 0, pendingCollection: true, sampleSize: 0, seedSample: 0, realSample: 0 },
-  { id: 106, text: '精华可以天天使用吗？', category: '使用方式', avgRank: 2.3, mentionRate: 100, top3Rate: 100, pendingCollection: false, sampleSize: 3, seedSample: 0, realSample: 3 }
+  { id: 106, text: '精华可以天天使用吗？', category: '使用方式', avgRank: 2.3, mentionRate: 100, top3Rate: 100, pendingCollection: false, sampleSize: 3, seedSample: 3, realSample: 0 }
 ]
 
 const articleBody1 = `敏感肌屏障修护通常要经历“舒缓不适—补充脂质—稳定状态”三个阶段。个体肤质与受损程度不同，修护周期会有差异，建议以皮肤状态变化而不是固定天数作为判断依据。
@@ -143,8 +143,8 @@ export function buildDemoOverview(brand) {
       { type: '自有内容', count: 64, share: 4.6 }
     ],
     sampleSize: 120,
-    seedSample: 0,
-    realSample: 120,
+    seedSample: 120,
+    realSample: 0,
     hasRealData: true,
     hasComparison: true,
     sentiment: { score: 86.2, positive: 72, neutral: 21, negative: 7 }

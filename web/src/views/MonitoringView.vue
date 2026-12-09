@@ -131,7 +131,7 @@ async function collect(questionId) {
         <div class="card-header">
           <div>
             <h3 class="card-title">AI 口碑情感分布</h3>
-            <p class="card-subtitle">基于真实回答的语义判定</p>
+            <p class="card-subtitle">{{ state.demo ? '基于内置样例的语义判定' : '基于真实回答的语义判定' }}</p>
           </div>
           <span class="status-pill" :class="health >= 70 ? 'success' : 'warning'">{{ health >= 70 ? '健康' : '需关注' }}</span>
         </div>
@@ -177,7 +177,7 @@ async function collect(questionId) {
     <article class="card">
       <div class="card-body">
         <div class="toolbar">
-          <span class="form-help">按域名归类的真实引用，共 {{ state.citations.total || 0 }} 条</span>
+          <span class="form-help">按域名归类的{{ state.demo ? '样例' : '真实' }}引用，共 {{ state.citations.total || 0 }} 条</span>
         </div>
         <div v-if="citationRows.length" class="table-wrap">
           <table>
@@ -239,4 +239,8 @@ async function collect(questionId) {
       <div v-if="!responses.length" class="card"><div class="card-body"><p class="table-sub">还没有采集记录。</p></div></div>
     </div>
   </template>
+
+  <div v-if="state.demo" class="demo-note mt-16">
+    <Icon name="info" />离线界面演示：问题指标与原始回答均为内置样例，不代表真实采集结果。
+  </div>
 </template>
