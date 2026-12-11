@@ -132,9 +132,18 @@ public final class AnswerAnalyzer {
 
     private record Marker(int start, int kind, Integer number) { }
 
-    /** 「1.」「2)」「（3）」等阿拉伯数字编号 */
-    private static final Pattern ARABIC_ITEM =
-            Pattern.compile("^\\s*(\\d{1,2})\\s*[.、)）]|^\\s*[（(]\\s*(\\d{1,2})\\s*[)）]");
+    /**
+     * 「1.」「2)」「（3）」等阿拉伯数字编号。
+     *
+     * 必须容忍 markdown 前缀：AI 输出常写成「**2. 阿里云百炼**」「## 2. xxx」
+     * 「1. **阿里云百炼**」。若要求编号严格在行首，这些行识别不到编号项，
+     * 品牌就会落到上一个列表项之后，位次被算错（实测出现证据句写着「2.」、
+     * 位次却记成 1 或 6 的情况）。前缀里的 # 与加粗标记都可有可无，
+     * 但 ** 之后必须紧跟数字，避免把「**重要**」这类加粗误判成编号。
+     */
+    private static final Pattern ARABIC_ITEM = Pattern.compile(
+            "^\\s*(?:#{1,6}\\s*)?(?:\\*\\*|__)?\\s*(\\d{1,2})\\s*[.、)）]"
+                    + "|^\\s*(?:#{1,6}\\s*)?(?:\\*\\*|__)?\\s*[（(]\\s*(\\d{1,2})\\s*[)）]");
 
     /** 「-」「*」「•」等项目符号，必须跟空格，避免误伤 **加粗** 与分隔线 */
     private static final Pattern BULLET_ITEM = Pattern.compile("^\\s*[-*•·]\\s+");
