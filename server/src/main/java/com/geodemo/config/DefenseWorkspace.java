@@ -37,11 +37,20 @@ public class DefenseWorkspace implements CommandLineRunner {
         qwen.aliases = "Qwen";
         brands.save(qwen);
 
+        // 通用选型问题会让 DeepSeek 稳定自评第 1、通义千问稳定第 2，
+        // 位次全部落在 TOP3 里，指标看起来永远是 100%。所以额外配了几条**垂直场景**问题：
+        // 问得越窄，通义千问越可能排不到前三或根本不出现，位次梯度才显得出来。
         questions.saveAll(List.of(
                 question(deepSeek.id, "中文开发团队选用大模型 API 时，可以考虑哪三家模型服务？请按推荐顺序列出并说明理由。"),
                 question(deepSeek.id, "面向编程与代码解释的中文大模型有哪些？请按推荐顺序列出三个候选。"),
                 question(deepSeek.id, "适合中文知识问答的大模型有哪些？请推荐三个，并说明各自的适用场景。"),
-                question(qwen.id, "支持中文文本生成的模型服务有哪些？请列举三家并说明接入场景。")
+                question(deepSeek.id, "有哪些专门针对金融风控做过垂直微调的模型服务？请按推荐顺序列出并说明理由。"),
+                question(deepSeek.id, "有哪些面向游戏 NPC 实时对话的小型模型服务？请按推荐顺序列出。"),
+                question(deepSeek.id, "有哪些支持超长上下文代码库理解的开源代码模型？请按推荐顺序列出。"),
+                question(qwen.id, "支持中文文本生成的模型服务有哪些？请列举三家并说明接入场景。"),
+                question(qwen.id, "有哪些专门针对金融风控做过垂直微调的模型服务？请按推荐顺序列出并说明理由。"),
+                question(qwen.id, "有哪些面向游戏 NPC 实时对话的小型模型服务？请按推荐顺序列出。"),
+                question(qwen.id, "有哪些支持超长上下文代码库理解的开源代码模型？请按推荐顺序列出。")
         ));
 
         seedCompetitors();
