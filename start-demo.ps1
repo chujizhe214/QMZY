@@ -88,7 +88,11 @@ function Start-DemoDatabase {
                 Write-Host "已清理上次残留的 postmaster.pid（进程 $stalePid 不存在）"
             }
         }
-        & $pgCtl start -D $data -l (Join-Path $root 'postgres.log') -o "-h 127.0.0.1 -p $port" -w -t 20
+        # 超时必须给足：上次进程被强杀后，数据目录需要做崩溃恢复 + fsync 同步整个
+        # 数据目录，在 Windows 上实测要 30 秒以上。pg_ctl 一旦超时就会主动杀掉
+        # 服务器进程（server process exited with exit code 5），于是数据目录又回到
+        # 「未正常关闭」状态，下次启动又要恢复 —— 形成起不来的死循环。
+        & $pgCtl start -D $data -l (Join-Path $root 'postgres.log') -o "-h 127.0.0.1 -p $port" -w -t 300
         if ($LASTEXITCODE -ne 0) { throw "演示数据库启动失败。请检查端口 $port 和 $root\postgres.log。" }
     }
     $env:GEO_DB_PASSWORD = (Get-Content -LiteralPath $passwordFile -Raw).Trim()
